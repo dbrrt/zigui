@@ -1,0 +1,52 @@
+# zigui — common development tasks.
+# Override the backend on any recipe: `just backend=gtk4 demo`
+
+backend := "headless"
+
+# List available recipes
+default:
+    @just --list
+
+# Build the library and all examples
+build:
+    zig build -Dbackend={{ backend }}
+
+# Run the unit tests (headless backend)
+test:
+    zig build test
+
+# Run the form demo
+demo:
+    zig build run-form -Dbackend={{ backend }}
+
+# Run the form demo in a real GTK4 window
+demo-gtk:
+    @just backend=gtk4 demo
+
+# Run the counter demo
+counter:
+    zig build run-counter -Dbackend={{ backend }}
+
+# Run the minimal hello example
+hello:
+    zig build run-hello -Dbackend={{ backend }}
+
+# Format all Zig sources in place
+fmt:
+    zig fmt build.zig build.zig.zon src examples
+
+# Verify formatting without rewriting files
+fmt-check:
+    zig fmt --check build.zig build.zig.zon src examples
+
+# Build with every backend that links on this machine
+build-all:
+    zig build -Dbackend=headless
+    @echo "gtk4/win32/cocoa need their platform SDKs; skipping"
+
+# Everything CI should run
+check: fmt-check test build
+
+# Remove build outputs and the local cache
+clean:
+    rm -rf zig-out .zig-cache
