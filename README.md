@@ -1,135 +1,157 @@
-# zigui
+<h1 align="center">zigui</h1>
 
-A native UI toolkit for Zig (requires Zig 0.16). The public API builds a
-backend-agnostic widget tree; a platform backend selected at build time
-realizes it with native widgets.
+<p align="center">
+<b>A native UI toolkit for Zig.</b>
+</p>
 
-## Layout
+<p align="center">
+  <a href="https://ziglang.org/download/"><img alt="Zig 0.16.0" src="https://img.shields.io/badge/zig-0.16.0-f7a41d.svg" /></a>
+</p>
 
+<p align="center">
+<a href="#install">Install</a> ·
+<a href="#features">Features</a> ·
+<a href="#widgets">Widgets</a> ·
+<a href="#quick-start">Quick start</a> ·
+<a href="#usage">Usage</a> ·
+<a href="#build-from-source">Build from source</a>
+</p>
+
+```zig
+const std = @import("std");
+const zigui = @import("zigui");
+
+var clicks: u32 = 0;
+
+fn onClick(ctx: ?*anyopaque) void {
+    _ = ctx;
+    clicks += 1;
+    std.debug.print("clicked {d} time(s)\n", .{clicks});
+}
+
+pub fn main() !void {
+    var debug_alloc: std.heap.DebugAllocator(.{}) = .init;
+    defer _ = debug_alloc.deinit();
+    const gpa = debug_alloc.allocator();
+
+    const app = try zigui.App.create(gpa, .{ .id = "org.zigui.hello" });
+    defer app.destroy();
+
+    const win = try app.createWindow(.{
+        .title = "zigui hello",
+        .size = .{ .width = 360, .height = 200 },
+    });
+
+    const title = try win.label(.{ .text = "Hello from zigui" });
+    const button = try win.button(.{ .label = "Click me", .on_click = onClick });
+    const input = try win.textInput(.{ .placeholder = "Type here..." });
+
+    win.setContent(.{ .box = try win.box(.{
+        .orientation = .vertical,
+        .spacing = 12,
+        .children = &.{
+            .{ .label = title },
+            .{ .button = button },
+            .{ .text_input = input },
+        },
+    }) });
+    win.show();
+
+    std.debug.print("running with backend: {s}\n", .{zigui.backend.Impl.name});
+    try app.run();
+}
 ```
-build.zig               backend selection (-Dbackend=...), demo + test steps
-src/zigui.zig           public API surface (root module)
-src/app.zig             App: backend context, widget arena, event loop entry
-src/window.zig          Window + widget factory methods
-src/widget.zig          widget tree and the state/event conventions
-src/event.zig           callback types
-src/geometry.zig        Size / Point / Rect
-src/backend/backend.zig comptime backend selection + backend contract
-src/backend/headless.zig fully working, no OS deps (default; drives tests)
-src/backend/gtk4.zig    real GTK4 backend (Linux), opt-in
-src/backend/win32.zig   stub (TODO)
-src/backend/cocoa.zig   stub (TODO)
-examples/form.zig       form demo: every input, validation, reset
-examples/counter.zig    counter demo: nested layout, live label updates
-examples/hello.zig      minimal example
-Justfile                common tasks
+
+<p align="center">
+  <img src="docs/screenshots/hello.png" alt="Hello window" width="364">
+  <img src="docs/screenshots/counter.png" alt="Counter demo" width="245">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/form.png" alt="Form demo with every input" width="424">
+</p>
+
+## Install
+
+Zig 0.16.0.
+
+```bash
+zig fetch --save git+https://github.com/dbrrt/zigui.git
 ```
+
+```zig
+const zigui_dep = b.dependency("zigui", .{
+    .target = target,
+    .optimize = optimize,
+});
+exe.root_module.addImport("zigui", zigui_dep.module("zigui"));
+```
+
+A checkout can use `.zigui = .{ .path = "../zigui" }` instead of a fetch.
+
+A GTK4 window on Linux needs the GTK4 runtime libraries, `libgtk-4-1` on Debian and Ubuntu.
+
+## Features
+
+- One widget tree. `-Dbackend=gtk4` realizes it with GTK4 widgets.
+- The default headless backend runs that tree with no window system, so tests click and type in process.
+- `Form` keeps each caption beside its field in two columns.
+- Read the value on the Zig widget. `setText`, `setChecked`, and the other setters update the window and leave the change callback quiet.
 
 ## Widgets
 
-| Widget      | GTK4 peer          | Reads          | Change callback |
-| ----------- | ------------------ | -------------- | --------------- |
-| `Label`     | `GtkLabel`         | `.text`        | —               |
-| `Button`    | `GtkButton`        | —              | `on_click`      |
-| `TextInput` | `GtkEntry`         | `.value`       | `on_change`     |
-| `Checkbox`  | `GtkCheckButton`   | `.checked`     | `on_toggle`     |
-| `Dropdown`  | `GtkDropDown`      | `.selected`    | `on_change`     |
-| `Slider`    | `GtkScale`         | `.value`       | `on_change`     |
-| `Box`       | `GtkBox`           | —              | —               |
-| `Form`      | `GtkGrid`          | —              | —               |
+| | | |
+| --- | --- | --- |
+| ![Label](docs/screenshots/label.png) | ![Button](docs/screenshots/button.png) | ![TextInput](docs/screenshots/text_input.png) |
+| `Label` | `Button` | `TextInput` |
+| ![Password](docs/screenshots/password.png) | ![Checkbox](docs/screenshots/checkbox.png) | ![Dropdown](docs/screenshots/dropdown.png) |
+| `TextInput` password | `Checkbox` | `Dropdown` |
+| ![Slider](docs/screenshots/slider.png) | ![Box](docs/screenshots/box.png) | ![Form](docs/screenshots/form_layout.png) |
+| `Slider` | `Box` | `Form` |
 
-`Box` is a linear container; `Form` is a two-column grid of caption/field
-rows that keeps fields aligned, which nested `Box`es cannot do.
-`TextInput` with `.password = true` renders as dots.
+## Quick start
+
+Clone the repository, then run a demo.
+
+Tests:
+
+```bash
+zig build test
+```
+
+Headless form:
+
+```bash
+zig build run
+```
+
+GTK4 form:
+
+```bash
+zig build run-form -Dbackend=gtk4
+```
 
 ## Usage
 
-With [`just`](https://github.com/casey/just):
+`checkbox`, `dropdown`, `slider`, and `form` follow the same factory pattern as the sample.
 
-```sh
-just            # list recipes
-just test       # unit tests against the headless backend
-just demo       # form demo
-just demo-gtk   # form demo in a real GTK4 window
-just counter    # counter demo
-just check      # fmt-check + test + build (what CI should run)
-```
+`on_change` and `on_toggle` run when the user edits the widget.
 
-Or directly:
+`click`, `typeText`, `toggle`, `select`, and `slide` take that same path in a test.
 
-```sh
-zig build test
-zig build run                     # alias for run-form
-zig build run-form -Dbackend=gtk4 # real GTK4 window
-zig build run-counter
-```
+`TextInput` with `.password = true` draws dots.
 
-Any recipe takes a backend override: `just backend=gtk4 build`.
+Read `.text`, `.value`, `.checked`, and `.selected` on the Zig widget.
 
-The GTK4 backend needs only the GTK4 **runtime** libraries, not the `-dev`
-packages: it declares the C functions it uses as externs (so no headers), and
-`build.zig` links the versioned SONAME (`libgtk-4.so.1`) when no unversioned
-`libgtk-4.so` symlink exists.
+## Build from source
 
-Under the headless backend there is no OS event loop, so `app.run()` realizes
-the tree and returns. The demos detect this and script their own interactions:
+Clone the repository. Tasks go through `build.zig`.
 
-```
-backend: headless
-
-no window system in use; filling the form instead:
-  submit empty      -> name is required
-  submit bad email  -> email must contain @
-  submit valid      -> submitted as ada@example.com
-```
-
-## State and events
-
-Every interactive widget follows one convention:
-
-- The Zig-side field is the source of truth and is always current, so reads
-  (`input.value`, `checkbox.checked`) never cross into the backend.
-- `setX` updates state and pushes to the native peer **without** firing the
-  change callback — a programmatic update is not a user edit.
-- `notifyX` is what a backend calls from a native signal: it records the new
-  state and fires the callback. A value equal to the current one is dropped,
-  because native toolkits emit change signals while realizing a widget.
-- The simulation helpers (`click`, `toggle`, `select`, `slide`, `typeText`)
-  go through `notifyX`, so tests exercise the same path a real user would.
-
-```zig
-const email = try win.textInput(.{ .placeholder = "you@example.com" });
-email.on_change = onEdit;      // fires on user edits only
-email.setText("ada@x.com");    // updates the widget, no callback
-email.typeText("ada@x.com");   // simulates typing, fires the callback
-```
-
-## Backend contract
-
-Each backend module exposes `name`, a `Context` with
-`init / deinit / run(windows) / quit`, and the `setX` property updates
-(see `src/backend/backend.zig`). Widgets carry an opaque `native` handle the
-backend fills in when the tree is realized; `setX` is only forwarded once
-that handle exists, so the setters are safe to call at any point.
-
-## Roadmap
-
-- [x] Property updates after realization (`setText`, `setChecked`, ...)
-- [x] Form inputs: text, password, checkbox, dropdown, slider
-- [x] Two-column `Form` layout
-- [ ] Multi-line text area, radio groups, date picker
-- [ ] Dynamic children (append/remove after `run`)
-- [ ] Enable/disable and validation styling on widgets
-- [ ] `auto` backend resolving per-OS once win32/cocoa exist
-- [ ] Win32 backend (RegisterClassW / CreateWindowExW / GetMessageW loop)
-- [ ] Cocoa backend (objc runtime)
-
-## Notes
-
-- `GtkApplication` is created with `G_APPLICATION_NON_UNIQUE`. Without it,
-  GApplication registers the app id on the session bus and a second launch
-  does not start its own UI — it asks the running instance to activate and
-  exits, which makes repeated runs behave unpredictably.
-- Clicking through the GTK widgets has not been driven by an automated test;
-  the GTK backend is verified by rendering and by the shared widget logic
-  that the headless tests cover.
+| Task | Description |
+| --- | --- |
+| `zig build` | Build the library and the examples |
+| `zig build test` | Run the tests |
+| `zig build run` | Run the form demo |
+| `zig build run-form -Dbackend=gtk4` | Run the form demo in a GTK4 window |
+| `zig build run-counter` | Run the counter demo |
+| `zig build run-hello` | Run the hello example |
