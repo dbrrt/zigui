@@ -686,7 +686,7 @@ fn realize(node: widget.Widget) *GtkWidget {
                     gtk_box_append(b, realize(child));
                 }
             };
-            widget.forEachChild(widget.Widget.from(@TypeOf(w.*), w), box, Ctx.visit);
+            widget.forEachChild(widget.from(@TypeOf(w.*), w), box, Ctx.visit);
             break :blk box;
         },
     };

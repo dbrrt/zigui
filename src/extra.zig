@@ -30,7 +30,7 @@ fn Chrome(comptime Self: type) type {
             if (@hasField(Self, "host")) {
                 if (self.host) |host| {
                     host.clear(host.ctx);
-                    host.set(host.ctx, widget.Widget.from(Self, self));
+                    host.set(host.ctx, widget.from(Self, self));
                     return;
                 }
             }

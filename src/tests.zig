@@ -1643,3 +1643,25 @@ test "gallery snapshot lists the form tree" {
     try std.testing.expect(std.mem.indexOf(u8, dump, "form") != null);
     try std.testing.expect(std.mem.indexOf(u8, dump, "box") != null);
 }
+
+test "setFocus works on every focusable widget added after wave 015" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    const spin = try win.spinBox(.{});
+    const dial = try win.dial(.{});
+    const search = try win.searchField(.{});
+    win.setContent(.{ .box = try win.box(.{ .children = &.{
+        .{ .spin_box = spin },
+        .{ .dial = dial },
+        .{ .search_field = search },
+    } }) });
+    win.show();
+    try app.run();
+    spin.setFocus();
+    try std.testing.expect(spin.focused);
+    dial.setFocus();
+    try std.testing.expect(dial.focused and !spin.focused);
+    search.setFocus();
+    try std.testing.expect(search.focused and !dial.focused);
+}
