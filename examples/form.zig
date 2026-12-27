@@ -113,8 +113,8 @@ pub fn main() !void {
     const heading = try win.label(.{ .text = "Create account" });
     const status = try win.label(.{ .text = "fill in the form" });
 
-    const name = try win.textInput(.{ .placeholder = "Ada Lovelace" });
-    const email = try win.textInput(.{ .placeholder = "ada@example.com" });
+    const name = try win.textInput(.{ .placeholder = "Full name" });
+    const email = try win.textInput(.{ .placeholder = "you@example.com" });
     const password = try win.textInput(.{ .placeholder = "at least 8 characters", .password = true });
     const country = try win.dropdown(.{ .items = &countries });
     const experience = try win.slider(.{ .min = 0, .max = 20, .step = 1 });
@@ -182,12 +182,12 @@ pub fn main() !void {
         submit.click();
         std.debug.print("  submit empty      -> {s}\n", .{status.text});
 
-        name.typeText("Ada Lovelace");
-        email.typeText("ada");
+        name.typeText("Jordan Hale");
+        email.typeText("jordan");
         submit.click();
         std.debug.print("  submit bad email  -> {s}\n", .{status.text});
 
-        email.typeText("ada@example.com");
+        email.typeText("jordan@example.com");
         password.typeText("hunter2!");
         country.select(2);
         experience.slide(7);

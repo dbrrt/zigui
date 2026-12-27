@@ -108,6 +108,8 @@ A GTK4 window on Linux needs the GTK4 runtime libraries, `libgtk-4-1` on Debian 
 | `TextInput` password | `Checkbox` | `Dropdown` |
 | ![Slider](docs/screenshots/slider.png) | ![Box](docs/screenshots/box.png) | ![Form](docs/screenshots/form_layout.png) |
 | `Slider` | `Box` | `Form` |
+| `TextArea` | `RadioGroup` | `DatePicker` |
+| `TimePicker` | `DateTimePicker` | |
 
 ## Quick start
 
@@ -133,15 +135,17 @@ zig build run-form -Dbackend=gtk4
 
 ## Usage
 
-`checkbox`, `dropdown`, `slider`, and `form` follow the same factory pattern as the sample.
+`checkbox`, `dropdown`, `slider`, `textArea`, `radioGroup`, `datePicker`, `timePicker`, `dateTimePicker`, and `form` follow the same factory pattern as the sample.
 
 `on_change` and `on_toggle` run when the user edits the widget.
 
-`click`, `typeText`, `toggle`, `select`, and `slide` take that same path in a test.
+`click`, `typeText`, `toggle`, `select`, `slide`, and `pick` take that same path in a test.
 
 `TextInput` with `.password = true` draws dots.
 
-Read `.text`, `.value`, `.checked`, and `.selected` on the Zig widget.
+Read `.text`, `.value`, `.checked`, `.selected`, `.year`, `.month`, `.day`, `.hour`, `.minute`, and `.second` on the Zig widget.
+
+`setEnabled(false)` leaves a widget in the layout and ignores user input. `setValid(false)` marks an input. `Box.append` and `Form.append` add children after `run`.
 
 ## Build from source
 
@@ -155,3 +159,7 @@ Clone the repository. Tasks go through `build.zig`.
 | `zig build run-form -Dbackend=gtk4` | Run the form demo in a GTK4 window |
 | `zig build run-counter` | Run the counter demo |
 | `zig build run-hello` | Run the hello example |
+
+## Roadmap
+
+[`WAVES.md`](WAVES.md) plans the next 150 waves toward parity with Qt Widgets and Qt Quick Controls.

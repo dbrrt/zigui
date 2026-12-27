@@ -9,10 +9,6 @@ const widget = @import("../widget.zig");
 
 pub const name = "headless";
 
-// There is no native peer to push to: the widget's own field is the source of
-// truth and the caller has already updated it. These exist to satisfy the
-// backend contract.
-
 pub fn setLabelText(label: *widget.Label, text: [:0]const u8) void {
     _ = label;
     _ = text;
@@ -23,9 +19,19 @@ pub fn setInputText(input: *widget.TextInput, text: [:0]const u8) void {
     _ = text;
 }
 
+pub fn setTextAreaText(area: *widget.TextArea, text: [:0]const u8) void {
+    _ = area;
+    _ = text;
+}
+
 pub fn setCheckboxChecked(box: *widget.Checkbox, checked: bool) void {
     _ = box;
     _ = checked;
+}
+
+pub fn setRadioSelected(group: *widget.RadioGroup, index: usize) void {
+    _ = group;
+    _ = index;
 }
 
 pub fn setDropdownSelected(menu: *widget.Dropdown, index: usize) void {
@@ -36,6 +42,96 @@ pub fn setDropdownSelected(menu: *widget.Dropdown, index: usize) void {
 pub fn setSliderValue(scale: *widget.Slider, value: f64) void {
     _ = scale;
     _ = value;
+}
+
+pub fn setDate(picker: *widget.DatePicker, year: u16, month: u8, day: u8) void {
+    _ = picker;
+    _ = year;
+    _ = month;
+    _ = day;
+}
+
+pub fn setTime(picker: *widget.TimePicker, hour: u8, minute: u8, second: u8) void {
+    _ = picker;
+    _ = hour;
+    _ = minute;
+    _ = second;
+}
+
+pub fn setDateTime(
+    picker: *widget.DateTimePicker,
+    year: u16,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+) void {
+    _ = picker;
+    _ = year;
+    _ = month;
+    _ = day;
+    _ = hour;
+    _ = minute;
+    _ = second;
+}
+
+pub fn setSensitive(native: *anyopaque, enabled: bool) void {
+    _ = native;
+    _ = enabled;
+}
+
+pub fn setValid(native: *anyopaque, valid: bool) void {
+    _ = native;
+    _ = valid;
+}
+
+pub fn setTooltip(native: *anyopaque, tooltip: [:0]const u8) void {
+    _ = native;
+    _ = tooltip;
+}
+
+pub fn grabFocus(native: *anyopaque) void {
+    _ = native;
+}
+
+pub fn hideWindow(win: *Window) void {
+    win.native = null;
+}
+
+pub fn appendBoxChild(box: *widget.Box, child: widget.Widget) void {
+    const ctx: *Context = @ptrCast(@alignCast(box.native.?));
+    ctx.realize(child);
+}
+
+pub fn removeBoxChild(box: *widget.Box, child: widget.Widget) void {
+    _ = box;
+    clearNative(child);
+}
+
+pub fn appendFormRow(form: *widget.Form, row: widget.Form.Row) void {
+    const ctx: *Context = @ptrCast(@alignCast(form.native.?));
+    ctx.realized_widgets += 1; // caption
+    ctx.realize(row.field);
+}
+
+pub fn removeFormRow(form: *widget.Form, index: usize) void {
+    if (index >= form.rows.len) return;
+    clearNative(form.rows[index].field);
+}
+
+fn clearNative(node: widget.Widget) void {
+    switch (node) {
+        .box => |b| {
+            b.native = null;
+            for (b.children) |child| clearNative(child);
+        },
+        .form => |f| {
+            f.native = null;
+            for (f.rows) |row| clearNative(row.field);
+        },
+        inline else => |w| w.native = null,
+    }
 }
 
 pub const Context = struct {
@@ -63,7 +159,6 @@ pub const Context = struct {
             win.native = self;
             self.presented_windows += 1;
         }
-        // No OS loop to pump; hand control straight back to the caller.
         self.running = false;
     }
 
@@ -77,16 +172,28 @@ pub const Context = struct {
             .label => |l| l.native = self,
             .button => |b| b.native = self,
             .text_input => |t| t.native = self,
+            .text_area => |t| t.native = self,
             .checkbox => |c| c.native = self,
+            .radio_group => |g| {
+                g.native = self;
+                for (g.option_natives) |*slot| slot.* = self;
+                self.realized_widgets += @intCast(g.items.len);
+            },
             .dropdown => |d| d.native = self,
             .slider => |s| s.native = self,
+            .date_picker => |p| p.native = self,
+            .time_picker => |p| p.native = self,
+            .date_time_picker => |p| p.native = self,
             .box => |bx| {
                 bx.native = self;
                 for (bx.children) |child| self.realize(child);
             },
             .form => |f| {
                 f.native = self;
-                for (f.rows) |row| self.realize(row.field);
+                for (f.rows) |row| {
+                    self.realized_widgets += 1; // caption label
+                    self.realize(row.field);
+                }
             },
         }
     }

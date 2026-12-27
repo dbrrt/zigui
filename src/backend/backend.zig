@@ -14,9 +14,23 @@
 //!
 //!   pub fn setLabelText(label: *widget.Label, text: [:0]const u8) void
 //!   pub fn setInputText(input: *widget.TextInput, text: [:0]const u8) void
+//!   pub fn setTextAreaText(area: *widget.TextArea, text: [:0]const u8) void
 //!   pub fn setCheckboxChecked(box: *widget.Checkbox, checked: bool) void
+//!   pub fn setRadioSelected(group: *widget.RadioGroup, index: usize) void
 //!   pub fn setDropdownSelected(menu: *widget.Dropdown, index: usize) void
 //!   pub fn setSliderValue(scale: *widget.Slider, value: f64) void
+//!   pub fn setDate(picker: *widget.DatePicker, year: u16, month: u8, day: u8) void
+//!   pub fn setTime(picker: *widget.TimePicker, hour: u8, minute: u8, second: u8) void
+//!   pub fn setDateTime(...) void
+//!   pub fn setSensitive(native: *anyopaque, enabled: bool) void
+//!   pub fn setValid(native: *anyopaque, valid: bool) void
+//!   pub fn setTooltip(native: *anyopaque, tooltip: [:0]const u8) void
+//!   pub fn grabFocus(native: *anyopaque) void
+//!   pub fn hideWindow(win: *Window) void
+//!   pub fn appendBoxChild(box: *widget.Box, child: widget.Widget) void
+//!   pub fn removeBoxChild(box: *widget.Box, child: widget.Widget) void
+//!   pub fn appendFormRow(form: *widget.Form, row: widget.Form.Row) void
+//!   pub fn removeFormRow(form: *widget.Form, index: usize) void
 //!
 //! In the other direction, a backend translates native signals into
 //! `widget.notifyX` calls (`notifyChanged`, `notifyToggled`, ...), which
