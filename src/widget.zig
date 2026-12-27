@@ -1,8 +1,16 @@
 const std = @import("std");
 const event = @import("event.zig");
 const backend = @import("backend/backend.zig");
+const extra = @import("extra.zig");
+const kind = @import("kind.zig");
+const model = @import("model.zig");
 
 pub const Orientation = enum { horizontal, vertical };
+pub const SizePolicy = kind.SizePolicy;
+pub const Align = kind.Align;
+pub const EchoMode = kind.EchoMode;
+pub const Cursor = kind.Cursor;
+pub const AccessibleRole = kind.AccessibleRole;
 
 /// Window-owned focus bookkeeping. Widgets call through this so `setFocus`
 /// can clear the previous focus without a process-wide global.
@@ -10,7 +18,14 @@ pub const FocusHost = struct {
     ctx: *anyopaque,
     clear: *const fn (*anyopaque) void,
     set: *const fn (*anyopaque, Widget) void,
+    blocked: ?*const fn (*anyopaque) bool = null,
 };
+
+pub fn inputBlocked(host: ?*FocusHost) bool {
+    const h = host orelse return false;
+    const check = h.blocked orelse return false;
+    return check(h.ctx);
+}
 
 /// A node in the widget tree. Widgets are allocated from the owning App's
 /// arena via the factory methods on `Window`, so they live until the App is
@@ -29,7 +44,75 @@ pub const Widget = union(enum) {
     date_time_picker: *DateTimePicker,
     box: *Box,
     form: *Form,
+    spin_box: *extra.SpinBox,
+    double_spin_box: *extra.DoubleSpinBox,
+    progress_bar: *extra.ProgressBar,
+    scroll_bar: *extra.ScrollBar,
+    dial: *extra.Dial,
+    toggle_switch: *extra.Switch,
+    tool_button: *extra.ToolButton,
+    command_link: *extra.CommandLinkButton,
+    round_button: *extra.RoundButton,
+    delay_button: *extra.DelayButton,
+    lcd_number: *extra.LCDNumber,
+    search_field: *extra.SearchField,
+    font_combo: *extra.FontComboBox,
+    key_sequence: *extra.KeySequenceEdit,
+    range_slider: *extra.RangeSlider,
+    scroll_indicator: *extra.ScrollIndicator,
+    busy_indicator: *extra.BusyIndicator,
+    page_indicator: *extra.PageIndicator,
+    grid: *extra.Grid,
+    spacer: *extra.Spacer,
+    frame: *extra.Frame,
+    group_box: *extra.GroupBox,
+    pane: *extra.Pane,
+    stack: *extra.Stack,
+    tab_bar: *extra.TabBar,
+    tab_widget: *extra.TabWidget,
+    tool_box: *extra.ToolBox,
+    splitter: *extra.Splitter,
+    scroll_area: *extra.ScrollArea,
+    size_grip: *extra.SizeGrip,
+    list: *extra.List,
+    table: *extra.Table,
+    tree: *extra.Tree,
+    column_view: *extra.ColumnView,
+    undo_view: *extra.UndoView,
+    dialog_button_box: *extra.DialogButtonBox,
+    menu_bar: *extra.MenuBar,
+    menu: *extra.Menu,
+    tool_bar: *extra.ToolBar,
+    status_bar: *extra.StatusBar,
+    dock: *extra.DockWidget,
+    tab_button: *extra.TabButton,
+    drawer: *extra.Drawer,
+    page: *extra.Page,
+    stack_view: *extra.StackView,
+    swipe_view: *extra.SwipeView,
+    popup: *extra.Popup,
+    tumbler: *extra.Tumbler,
+    text_edit: *extra.TextEdit,
+    text_browser: *extra.TextBrowser,
+    calendar: *extra.CalendarWidget,
+    month_grid: *extra.MonthGrid,
+    day_of_week_row: *extra.DayOfWeekRow,
+    week_number_column: *extra.WeekNumberColumn,
+    rubber_band: *extra.RubberBand,
+    mdi_area: *extra.MdiArea,
+    focus_frame: *extra.FocusFrame,
+    graphics_view: *extra.GraphicsView,
+    gpu_view: *extra.GpuView,
+    main_window: *extra.MainWindow,
+    wizard: *extra.Wizard,
 };
+
+pub fn from(comptime T: type, ptr: *T) Widget {
+    inline for (@typeInfo(Widget).@"union".fields) |field| {
+        if (field.type == *T) return @unionInit(Widget, field.name, ptr);
+    }
+    @compileError("type is not a widget");
+}
 
 /// State convention shared by every interactive widget:
 ///
@@ -47,14 +130,28 @@ pub const Widget = union(enum) {
 pub const Label = struct {
     text: [:0]const u8,
     tooltip: [:0]const u8 = "",
+    wrap: bool = false,
+    image_path: [:0]const u8 = "",
+    h_align: Align = .start,
+    v_align: Align = .center,
     focused: bool = false,
     on_focus: ?event.FocusHandler = null,
     on_key: ?event.KeyHandler = null,
     on_pointer: ?event.PointerHandler = null,
+    on_wheel: ?event.WheelHandler = null,
+    on_drop: ?event.DropHandler = null,
+    on_gesture: ?event.GestureHandler = null,
     ctx: ?*anyopaque = null,
     host: ?*FocusHost = null,
     /// Backend-owned handle, set when the widget is realized.
     native: ?*anyopaque = null,
+    whats_this: [:0]const u8 = "",
+    accessible_name: [:0]const u8 = "",
+    accessible_role: AccessibleRole = .label,
+    cursor: Cursor = .arrow,
+    h_policy: SizePolicy = .fixed,
+    v_policy: SizePolicy = .fixed,
+    context_menu: ?*extra.Menu = null,
 
     /// Updates the displayed text. Safe to call before the widget is
     /// realized; the new text is picked up when the tree is built.
@@ -87,6 +184,26 @@ pub const Label = struct {
     pub fn pointer(self: *Label, ev: event.Pointer) void {
         if (self.on_pointer) |handler| handler(self.ctx, ev);
     }
+
+    pub fn wheel(self: *Label, ev: event.Wheel) void {
+        if (self.on_wheel) |handler| handler(self.ctx, ev);
+    }
+
+    pub fn drop(self: *Label, text: []const u8) void {
+        if (self.on_drop) |handler| handler(self.ctx, text);
+    }
+
+    pub fn gesture(self: *Label, ev: event.Gesture) void {
+        if (self.on_gesture) |handler| handler(self.ctx, ev);
+    }
+
+    pub fn requestContextMenu(self: *Label) bool {
+        if (self.context_menu) |menu| {
+            menu.open_flag = true;
+            return true;
+        }
+        return false;
+    }
 };
 
 pub const Button = struct {
@@ -101,6 +218,16 @@ pub const Button = struct {
     ctx: ?*anyopaque = null,
     host: ?*FocusHost = null,
     native: ?*anyopaque = null,
+    icon_path: [:0]const u8 = "",
+    default: bool = false,
+    cancel: bool = false,
+    whats_this: [:0]const u8 = "",
+    accessible_name: [:0]const u8 = "",
+    accessible_role: AccessibleRole = .button,
+    cursor: Cursor = .hand,
+    h_policy: SizePolicy = .fixed,
+    v_policy: SizePolicy = .fixed,
+    context_menu: ?*extra.Menu = null,
 
     pub fn setEnabled(self: *Button, enabled: bool) void {
         setEnabledField(&self.enabled, self.native, enabled);
@@ -133,7 +260,7 @@ pub const Button = struct {
     /// Fires the click handler. Backends call this when the native button is
     /// activated; tests can call it directly against the headless backend.
     pub fn click(self: *Button) void {
-        if (!self.enabled) return;
+        if (!self.enabled or inputBlocked(self.host)) return;
         if (self.on_click) |handler| handler(self.ctx);
     }
 };
@@ -149,11 +276,22 @@ pub const TextInput = struct {
     buffer: []u8 = &.{},
     /// Renders as dots and keeps the value out of screenshots.
     password: bool = false,
+    echo: EchoMode = .normal,
+    max_length: usize = 0,
+    read_only: bool = false,
+    completions: []const [:0]const u8 = &.{},
     enabled: bool = true,
     valid: bool = true,
     tooltip: [:0]const u8 = "",
     focused: bool = false,
     on_change: ?event.TextHandler = null,
+    whats_this: [:0]const u8 = "",
+    accessible_name: [:0]const u8 = "",
+    accessible_role: AccessibleRole = .text,
+    cursor: Cursor = .text,
+    h_policy: SizePolicy = .expand,
+    v_policy: SizePolicy = .fixed,
+    context_menu: ?*extra.Menu = null,
     on_focus: ?event.FocusHandler = null,
     on_key: ?event.KeyHandler = null,
     on_pointer: ?event.PointerHandler = null,
@@ -200,7 +338,7 @@ pub const TextInput = struct {
     /// Replaces the contents, truncating if they exceed the buffer. Does not
     /// fire `on_change`.
     pub fn setText(self: *TextInput, text: []const u8) void {
-        self.store(text);
+        self.store(clipText(text, self.max_length));
         if (self.native != null) {
             self.suppress_change = true;
             defer self.suppress_change = false;
@@ -211,10 +349,27 @@ pub const TextInput = struct {
     /// Records a user edit and fires `on_change`. Backends call this from the
     /// native "text changed" signal.
     pub fn notifyChanged(self: *TextInput, text: []const u8) void {
-        if (!self.enabled) return;
-        if (self.suppress_change or std.mem.eql(u8, self.value, text)) return;
-        self.store(text);
+        if (!self.enabled or self.read_only) return;
+        const clipped = clipText(text, self.max_length);
+        if (self.suppress_change or std.mem.eql(u8, self.value, clipped)) return;
+        self.store(clipped);
         if (self.on_change) |handler| handler(self.ctx, self.value);
+    }
+
+    pub fn matchingCompletions(self: *const TextInput, prefix: []const u8, out: [][:0]const u8) usize {
+        var n: usize = 0;
+        for (self.completions) |item| {
+            if (prefix.len == 0 or std.mem.startsWith(u8, item, prefix)) {
+                if (n < out.len) out[n] = item;
+                n += 1;
+            }
+        }
+        return n;
+    }
+
+    pub fn chooseCompletion(self: *TextInput, index: usize) void {
+        if (index >= self.completions.len) return;
+        self.notifyChanged(self.completions[index]);
     }
 
     /// Simulates a user typing `text`.
@@ -448,6 +603,9 @@ pub const RadioGroup = struct {
 pub const Dropdown = struct {
     items: []const [:0]const u8 = &.{},
     selected: usize = 0,
+    editable: bool = false,
+    text: [:0]const u8 = "",
+    text_buffer: []u8 = &.{},
     enabled: bool = true,
     tooltip: [:0]const u8 = "",
     focused: bool = false,
@@ -518,6 +676,14 @@ pub const Dropdown = struct {
     /// Simulates a user choosing item `index`.
     pub fn select(self: *Dropdown, index: usize) void {
         self.notifySelected(index);
+        if (index < self.items.len) storeText(&self.text_buffer, &self.text, self.items[index]);
+    }
+
+    pub fn typeText(self: *Dropdown, text: []const u8) void {
+        if (!self.enabled or !self.editable) return;
+        if (std.mem.eql(u8, self.text, text)) return;
+        storeText(&self.text_buffer, &self.text, text);
+        if (self.on_change) |handler| handler(self.ctx, self.selected);
     }
 };
 
@@ -588,6 +754,12 @@ pub const Slider = struct {
     /// Simulates a user dragging the slider to `value`.
     pub fn slide(self: *Slider, value: f64) void {
         self.notifyValue(value);
+    }
+
+    pub fn wheel(self: *Slider, ev: event.Wheel) void {
+        if (!self.enabled) return;
+        const next = self.value + @as(f64, @floatFromInt(ev.delta_y)) * self.step;
+        self.notifyValue(next);
     }
 };
 
@@ -866,6 +1038,7 @@ pub const DateTimePicker = struct {
 pub const Box = struct {
     orientation: Orientation = .vertical,
     spacing: u16 = 8,
+    margin: u16 = 0,
     children: []const Widget = &.{},
     tooltip: [:0]const u8 = "",
     native: ?*anyopaque = null,
@@ -902,6 +1075,7 @@ pub const Form = struct {
     rows: []const Row = &.{},
     row_spacing: u16 = 8,
     column_spacing: u16 = 12,
+    margin: u16 = 0,
     tooltip: [:0]const u8 = "",
     native: ?*anyopaque = null,
     arena: ?std.mem.Allocator = null,
@@ -909,8 +1083,9 @@ pub const Form = struct {
     caption_natives: []?*anyopaque = &.{},
 
     pub const Row = struct {
-        label: [:0]const u8,
+        label: [:0]const u8 = "",
         field: Widget,
+        span: bool = false,
     };
 
     pub fn setTooltip(self: *Form, tooltip: [:0]const u8) void {
@@ -965,64 +1140,135 @@ pub fn nativeOf(node: Widget) ?*anyopaque {
 
 pub fn tooltipOf(node: Widget) [:0]const u8 {
     return switch (node) {
-        inline else => |w| w.tooltip,
+        inline else => |w| if (@hasField(@TypeOf(w.*), "tooltip")) w.tooltip else "",
     };
 }
 
 pub fn focusedOf(node: Widget) bool {
     return switch (node) {
-        .box, .form => false,
-        inline else => |w| w.focused,
+        inline else => |w| if (@hasField(@TypeOf(w.*), "focused")) w.focused else false,
     };
 }
 
 pub fn enabledOf(node: Widget) bool {
     return switch (node) {
-        .label, .box, .form => true,
-        inline else => |w| w.enabled,
+        inline else => |w| if (@hasField(@TypeOf(w.*), "enabled")) w.enabled else true,
+    };
+}
+
+pub fn forEachChild(node: Widget, ctx: anytype, comptime visit: fn (@TypeOf(ctx), Widget) void) void {
+    switch (node) {
+        .box => |b| for (b.children) |child| visit(ctx, child),
+        .form => |f| for (f.rows) |row| visit(ctx, row.field),
+        .grid => |g| for (g.cells) |cell| visit(ctx, cell.child),
+        .frame => |f| if (f.child) |child| visit(ctx, child),
+        .group_box => |g| if (g.child) |child| visit(ctx, child),
+        .pane => |p| if (p.child) |child| visit(ctx, child),
+        .stack => |s| for (s.children) |child| visit(ctx, child),
+        .tab_widget => |t| {
+            visit(ctx, .{ .tab_bar = t.bar });
+            visit(ctx, .{ .stack = t.stack });
+        },
+        .tool_box => |t| for (t.pages) |child| visit(ctx, child),
+        .splitter => |s| {
+            visit(ctx, s.first);
+            visit(ctx, s.second);
+        },
+        .scroll_area => |s| if (s.child) |child| visit(ctx, child),
+        .tool_bar => |t| for (t.children) |child| visit(ctx, child),
+        .dock => |d| visit(ctx, d.child),
+        .drawer => |d| if (d.child) |child| visit(ctx, child),
+        .page => |p| {
+            if (p.header) |child| visit(ctx, child);
+            if (p.content) |child| visit(ctx, child);
+            if (p.footer) |child| visit(ctx, child);
+        },
+        .stack_view => |s| for (s.pages) |child| visit(ctx, child),
+        .swipe_view => |s| for (s.children) |child| visit(ctx, child),
+        .popup => |p| if (p.child) |child| visit(ctx, child),
+        .mdi_area => |m| for (m.windows) |sub| visit(ctx, sub.child),
+        .main_window => |m| {
+            if (m.menu) |bar| visit(ctx, .{ .menu_bar = bar });
+            if (m.toolbar) |bar| visit(ctx, .{ .tool_bar = bar });
+            visit(ctx, m.central);
+            if (m.status) |bar| visit(ctx, .{ .status_bar = bar });
+            for (m.docks) |slot| visit(ctx, .{ .dock = slot.dock });
+        },
+        .wizard => |w| for (w.pages) |child| visit(ctx, child),
+        else => {},
+    }
+}
+
+fn isContainer(node: Widget) bool {
+    return switch (node) {
+        .box, .form, .grid, .frame, .group_box, .pane, .stack, .tab_widget, .tool_box, .splitter, .scroll_area, .tool_bar, .dock, .drawer, .page, .stack_view, .swipe_view, .popup, .mdi_area, .main_window, .wizard => true,
+        else => false,
     };
 }
 
 pub fn clearFocus(node: Widget) void {
+    const Ctx = struct {
+        fn visit(_: void, child: Widget) void {
+            clearFocus(child);
+        }
+    };
+    if (isContainer(node)) {
+        forEachChild(node, {}, Ctx.visit);
+        return;
+    }
     switch (node) {
-        .box => |b| for (b.children) |child| clearFocus(child),
-        .form => |f| for (f.rows) |row| clearFocus(row.field),
         inline else => |w| {
-            if (w.focused) w.notifyFocus(false);
+            if (@hasField(@TypeOf(w.*), "focused") and w.focused) w.notifyFocus(false);
         },
     }
 }
 
 pub fn applyFocus(node: Widget) void {
     switch (node) {
-        .box, .form => {},
-        inline else => |w| w.notifyFocus(true),
+        inline else => |w| {
+            if (@hasDecl(@TypeOf(w.*), "notifyFocus")) w.notifyFocus(true);
+        },
     }
     if (nativeOf(node)) |native| backend.Impl.grabFocus(native);
 }
 
 pub fn deliverKey(node: Widget, key: event.Key) void {
     switch (node) {
-        .box, .form => {},
-        inline else => |w| w.notifyKey(key),
+        inline else => |w| {
+            if (@hasDecl(@TypeOf(w.*), "notifyKey")) w.notifyKey(key);
+        },
     }
 }
 
 pub fn collectFocusable(node: Widget, list: *std.ArrayList(Widget), allocator: std.mem.Allocator) !void {
-    switch (node) {
-        .box => |b| {
-            for (b.children) |child| try collectFocusable(child, list, allocator);
-        },
-        .form => |f| {
-            for (f.rows) |row| try collectFocusable(row.field, list, allocator);
-        },
-        else => try list.append(allocator, node),
+    if (isContainer(node)) {
+        const Ctx = struct {
+            list: *std.ArrayList(Widget),
+            allocator: std.mem.Allocator,
+            err: ?anyerror = null,
+            fn visit(self: *@This(), child: Widget) void {
+                collectFocusable(child, self.list, self.allocator) catch |e| {
+                    self.err = e;
+                };
+            }
+        };
+        var ctx = Ctx{ .list = list, .allocator = allocator };
+        forEachChild(node, &ctx, Ctx.visit);
+        if (ctx.err) |e| return e;
+        return;
     }
+    if (focusedFieldExists(node)) try list.append(allocator, node);
+}
+
+fn focusedFieldExists(node: Widget) bool {
+    return switch (node) {
+        inline else => |w| @hasField(@TypeOf(w.*), "focused"),
+    };
 }
 
 pub fn widgetsEqual(a: Widget, b: Widget) bool {
     if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
-    return nativePtr(a) == nativePtr(b) or widgetPtr(a) == widgetPtr(b);
+    return widgetPtr(a) == widgetPtr(b);
 }
 
 fn widgetPtr(node: Widget) usize {
@@ -1042,7 +1288,7 @@ fn indexOfChild(children: []const Widget, child: Widget) ?usize {
     return null;
 }
 
-fn storeText(buffer: *[]u8, value: *[:0]const u8, text: []const u8) void {
+pub fn storeText(buffer: *[]u8, value: *[:0]const u8, text: []const u8) void {
     if (buffer.len == 0) return;
     const len = @min(text.len, buffer.len - 1);
     @memcpy(buffer.*[0..len], text[0..len]);
@@ -1073,20 +1319,22 @@ fn focusWidget(node: Widget) void {
 
 pub fn hostOf(node: Widget) ?*FocusHost {
     return switch (node) {
-        .box, .form => null,
-        inline else => |w| w.host,
+        inline else => |w| if (@hasField(@TypeOf(w.*), "host")) w.host else null,
     };
 }
 
 pub fn setHost(node: Widget, host: *FocusHost) void {
+    const Ctx = struct {
+        host: *FocusHost,
+        fn visit(h: *FocusHost, child: Widget) void {
+            setHost(child, h);
+        }
+    };
+    if (isContainer(node)) forEachChild(node, host, Ctx.visit);
     switch (node) {
-        .box => |b| {
-            for (b.children) |child| setHost(child, host);
+        inline else => |w| {
+            if (@hasField(@TypeOf(w.*), "host")) w.host = host;
         },
-        .form => |f| {
-            for (f.rows) |row| setHost(row.field, host);
-        },
-        inline else => |w| w.host = host,
     }
 }
 
@@ -1110,4 +1358,17 @@ pub fn daysInMonth(year: u16, month: u8) u8 {
 
 fn isLeap(year: u16) bool {
     return (year % 4 == 0 and year % 100 != 0) or (year % 400 == 0);
+}
+
+fn clipText(text: []const u8, max_length: usize) []const u8 {
+    if (max_length == 0 or text.len <= max_length) return text;
+    return text[0..max_length];
+}
+
+pub fn mnemonicOf(caption: []const u8) ?u8 {
+    var i: usize = 0;
+    while (i + 1 < caption.len) : (i += 1) {
+        if (caption[i] == '&' and caption[i + 1] != '&') return std.ascii.toLower(caption[i + 1]);
+    }
+    return null;
 }

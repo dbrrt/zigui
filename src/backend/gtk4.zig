@@ -6,6 +6,10 @@
 const std = @import("std");
 const Window = @import("../window.zig").Window;
 const widget = @import("../widget.zig");
+const extra = @import("../extra.zig");
+const model = @import("../model.zig");
+const kind = @import("../kind.zig");
+const App = @import("../app.zig").App;
 const event = @import("../event.zig");
 
 pub const name = "gtk4";
@@ -115,6 +119,38 @@ extern fn gtk_range_get_value(range: *GtkWidget) f64;
 extern fn gtk_spin_button_new_with_range(min: f64, max: f64, step: f64) *GtkWidget;
 extern fn gtk_spin_button_set_value(spin: *GtkWidget, value: f64) void;
 extern fn gtk_spin_button_get_value(spin: *GtkWidget) f64;
+extern fn gtk_spin_button_set_digits(spin: *GtkWidget, digits: c_uint) void;
+
+extern fn gtk_progress_bar_new() *GtkWidget;
+extern fn gtk_progress_bar_set_fraction(bar: *GtkWidget, fraction: f64) void;
+extern fn gtk_progress_bar_pulse(bar: *GtkWidget) void;
+
+extern fn gtk_scrollbar_new(orientation: c_int, adjustment: ?*anyopaque) *GtkWidget;
+extern fn gtk_switch_new() *GtkWidget;
+extern fn gtk_switch_set_active(sw: *GtkWidget, active: gboolean) void;
+extern fn gtk_switch_get_active(sw: *GtkWidget) gboolean;
+extern fn gtk_search_entry_new() *GtkWidget;
+extern fn gtk_spinner_new() *GtkWidget;
+extern fn gtk_spinner_start(spinner: *GtkWidget) void;
+extern fn gtk_spinner_stop(spinner: *GtkWidget) void;
+extern fn gtk_frame_new(label: ?[*:0]const u8) *GtkWidget;
+extern fn gtk_frame_set_child(frame: *GtkWidget, child: ?*GtkWidget) void;
+extern fn gtk_stack_new() *GtkWidget;
+extern fn gtk_stack_add_child(stack: *GtkWidget, child: *GtkWidget) void;
+extern fn gtk_stack_set_visible_child(stack: *GtkWidget, child: *GtkWidget) void;
+extern fn gtk_paned_new(orientation: c_int) *GtkWidget;
+extern fn gtk_paned_set_start_child(paned: *GtkWidget, child: ?*GtkWidget) void;
+extern fn gtk_paned_set_end_child(paned: *GtkWidget, child: ?*GtkWidget) void;
+extern fn gtk_list_box_new() *GtkWidget;
+extern fn gtk_list_box_append(box: *GtkWidget, child: *GtkWidget) void;
+extern fn gtk_window_set_resizable(window: *GtkWidget, resizable: gboolean) void;
+extern fn gtk_label_set_wrap(label: *GtkWidget, wrap: gboolean) void;
+extern fn gtk_label_set_justify(label: *GtkWidget, justify: c_int) void;
+extern fn gtk_entry_set_max_length(entry: *GtkWidget, max: c_int) void;
+extern fn gtk_editable_set_editable(editable: *GtkWidget, editable: gboolean) void;
+extern fn gtk_widget_set_vexpand(w: *GtkWidget, expand: gboolean) void;
+extern fn gtk_widget_set_size_request(w: *GtkWidget, width: c_int, height: c_int) void;
+extern fn gtk_picture_new_for_filename(filename: [*:0]const u8) *GtkWidget;
 
 extern fn gtk_box_new(orientation: c_int, spacing: c_int) *GtkWidget;
 extern fn gtk_box_append(box: *GtkWidget, child: *GtkWidget) void;
@@ -253,6 +289,63 @@ pub fn removeFormRow(form: *widget.Form, index: usize) void {
     }
 }
 
+pub fn pushWidget(node: widget.Widget) void {
+    switch (node) {
+        .spin_box => |s| if (s.native) |h| gtk_spin_button_set_value(@ptrCast(h), @floatFromInt(s.value)),
+        .double_spin_box => |s| if (s.native) |h| gtk_spin_button_set_value(@ptrCast(h), s.value),
+        .progress_bar => |p| if (p.native) |h| {
+            const span = p.max - p.min;
+            const fraction = if (span == 0) 0 else (p.value - p.min) / span;
+            gtk_progress_bar_set_fraction(@ptrCast(h), fraction);
+        },
+        .toggle_switch => |s| if (s.native) |h| gtk_switch_set_active(@ptrCast(h), if (s.checked) gtk_true else gtk_false),
+        .busy_indicator => |b| if (b.native) |h| {
+            if (b.running) gtk_spinner_start(@ptrCast(h)) else gtk_spinner_stop(@ptrCast(h));
+        },
+        .search_field => |s| if (s.native) |h| gtk_editable_set_text(@ptrCast(h), s.value.ptr),
+        else => {},
+    }
+}
+
+pub fn showDialog(dialog: *extra.Dialog) void {
+    _ = dialog;
+}
+pub fn hideDialog(dialog: *extra.Dialog) void {
+    _ = dialog;
+}
+pub fn setWindowTitle(win: *Window, title: [:0]const u8) void {
+    if (win.native) |handle| gtk_window_set_title(@ptrCast(handle), title.ptr);
+}
+pub fn setWindowIcon(win: *Window, icon: [:0]const u8) void {
+    _ = win;
+    _ = icon;
+}
+pub fn setClipboard(text: []const u8) void {
+    _ = text;
+}
+pub fn getClipboard(app: *App) ?[]const u8 {
+    _ = app;
+    return null;
+}
+pub fn setPalette(palette: model.Palette) void {
+    _ = palette;
+}
+pub fn messageBox(kind_tag: kind.MessageKind, text: []const u8) kind.DialogButton {
+    _ = text;
+    return switch (kind_tag) {
+        .question => .yes,
+        else => .ok,
+    };
+}
+pub fn inputText(prompt: []const u8) ?[]const u8 {
+    _ = prompt;
+    return null;
+}
+pub fn fileDialog(mode: kind.FileDialogMode) ?[:0]const u8 {
+    _ = mode;
+    return null;
+}
+
 fn native(w: anytype) *GtkWidget {
     return @ptrCast(w.native.?);
 }
@@ -309,6 +402,8 @@ fn onActivate(app: *GtkApplication, data: ?*anyopaque) callconv(.c) void {
             @intCast(win.options.size.width),
             @intCast(win.options.size.height),
         );
+        gtk_window_set_resizable(gwin, if (win.options.resizable) gtk_true else gtk_false);
+        win.scale = 1;
         if (win.content) |root| {
             const child = realize(root);
             gtk_widget_set_margin_top(child, window_margin);
@@ -332,7 +427,18 @@ fn onCloseRequest(window: *GtkWidget, data: ?*anyopaque) callconv(.c) gboolean {
 fn realize(node: widget.Widget) *GtkWidget {
     const g = switch (node) {
         .label => |l| blk: {
+            if (l.image_path.len > 0 and l.text.len == 0) {
+                const pic = gtk_picture_new_for_filename(l.image_path.ptr);
+                l.native = pic;
+                break :blk pic;
+            }
             const w = gtk_label_new(l.text.ptr);
+            if (l.wrap) gtk_label_set_wrap(w, gtk_true);
+            gtk_label_set_xalign(w, switch (l.h_align) {
+                .start => 0.0,
+                .center => 0.5,
+                .end => 1.0,
+            });
             l.native = w;
             break :blk w;
         },
@@ -345,7 +451,9 @@ fn realize(node: widget.Widget) *GtkWidget {
         .text_input => |t| blk: {
             const w = gtk_entry_new();
             if (t.placeholder.len > 0) gtk_entry_set_placeholder_text(w, t.placeholder.ptr);
-            if (t.password) gtk_entry_set_visibility(w, gtk_false);
+            if (t.password or t.echo == .password or t.echo == .no_echo) gtk_entry_set_visibility(w, gtk_false);
+            if (t.max_length > 0) gtk_entry_set_max_length(w, @intCast(t.max_length));
+            if (t.read_only) gtk_editable_set_editable(w, gtk_false);
             t.native = w;
             if (t.value.len > 0) gtk_editable_set_text(w, t.value.ptr);
             _ = g_signal_connect_data(w, "changed", @ptrCast(&onEntryChanged), t, null, 0);
@@ -425,16 +533,161 @@ fn realize(node: widget.Widget) *GtkWidget {
                 if (f.caption_natives.len == f.rows.len) @memset(f.caption_natives, null);
             }
             for (f.rows, 0..) |row, i| {
-                const caption = gtk_label_new(row.label.ptr);
-                gtk_label_set_xalign(caption, 0.0);
-                gtk_grid_attach(w, caption, 0, @intCast(i), 1, 1);
-                if (i < f.caption_natives.len) f.caption_natives[i] = caption;
                 const field = realize(row.field);
                 gtk_widget_set_hexpand(field, gtk_true);
-                gtk_grid_attach(w, field, 1, @intCast(i), 1, 1);
+                if (row.span) {
+                    gtk_grid_attach(w, field, 0, @intCast(i), 2, 1);
+                } else {
+                    const caption = gtk_label_new(row.label.ptr);
+                    gtk_label_set_xalign(caption, 0.0);
+                    gtk_grid_attach(w, caption, 0, @intCast(i), 1, 1);
+                    if (i < f.caption_natives.len) f.caption_natives[i] = caption;
+                    gtk_grid_attach(w, field, 1, @intCast(i), 1, 1);
+                }
             }
             f.native = w;
             break :blk w;
+        },
+        .spin_box => |s| blk: {
+            const w = gtk_spin_button_new_with_range(@floatFromInt(s.min), @floatFromInt(s.max), @floatFromInt(s.step));
+            gtk_spin_button_set_value(w, @floatFromInt(s.value));
+            s.native = w;
+            break :blk w;
+        },
+        .double_spin_box => |s| blk: {
+            const w = gtk_spin_button_new_with_range(s.min, s.max, s.step);
+            gtk_spin_button_set_digits(w, s.decimals);
+            gtk_spin_button_set_value(w, s.value);
+            s.native = w;
+            break :blk w;
+        },
+        .progress_bar => |p| blk: {
+            const w = gtk_progress_bar_new();
+            const span = p.max - p.min;
+            gtk_progress_bar_set_fraction(w, if (span == 0) 0 else (p.value - p.min) / span);
+            p.native = w;
+            break :blk w;
+        },
+        .scroll_bar => |s| blk: {
+            const orientation = switch (s.orientation) {
+                .horizontal => gtk_orientation_horizontal,
+                .vertical => gtk_orientation_vertical,
+            };
+            const w = gtk_scrollbar_new(orientation, null);
+            s.native = w;
+            break :blk w;
+        },
+        .toggle_switch => |s| blk: {
+            const w = gtk_switch_new();
+            gtk_switch_set_active(w, if (s.checked) gtk_true else gtk_false);
+            s.native = w;
+            break :blk w;
+        },
+        .search_field => |s| blk: {
+            const w = gtk_search_entry_new();
+            if (s.value.len > 0) gtk_editable_set_text(w, s.value.ptr);
+            s.native = w;
+            break :blk w;
+        },
+        .busy_indicator => |b| blk: {
+            const w = gtk_spinner_new();
+            if (b.running) gtk_spinner_start(w);
+            b.native = w;
+            break :blk w;
+        },
+        .grid => |g| blk: {
+            const w = gtk_grid_new();
+            gtk_grid_set_row_spacing(w, g.row_spacing);
+            gtk_grid_set_column_spacing(w, g.column_spacing);
+            for (g.cells) |cell| {
+                gtk_grid_attach(w, realize(cell.child), @intCast(cell.column), @intCast(cell.row), @intCast(cell.column_span), @intCast(cell.row_span));
+            }
+            g.native = w;
+            break :blk w;
+        },
+        .spacer => |s| blk: {
+            const w = gtk_box_new(gtk_orientation_horizontal, 0);
+            gtk_widget_set_hexpand(w, gtk_true);
+            gtk_widget_set_vexpand(w, gtk_true);
+            s.native = w;
+            break :blk w;
+        },
+        .frame => |f| blk: {
+            const w = gtk_frame_new(null);
+            if (f.child) |child| gtk_frame_set_child(w, realize(child));
+            f.native = w;
+            break :blk w;
+        },
+        .group_box => |g| blk: {
+            const w = gtk_frame_new(g.title.ptr);
+            if (g.child) |child| gtk_frame_set_child(w, realize(child));
+            g.native = w;
+            break :blk w;
+        },
+        .pane => |p| blk: {
+            const w = gtk_box_new(gtk_orientation_vertical, 0);
+            gtk_widget_set_margin_top(w, @intCast(p.padding));
+            gtk_widget_set_margin_bottom(w, @intCast(p.padding));
+            gtk_widget_set_margin_start(w, @intCast(p.padding));
+            gtk_widget_set_margin_end(w, @intCast(p.padding));
+            if (p.child) |child| gtk_box_append(w, realize(child));
+            p.native = w;
+            break :blk w;
+        },
+        .stack => |s| blk: {
+            const w = gtk_stack_new();
+            for (s.children) |child| gtk_stack_add_child(w, realize(child));
+            if (s.current < s.children.len) {
+                if (widget.nativeOf(s.children[s.current])) |child| gtk_stack_set_visible_child(w, @ptrCast(child));
+            }
+            s.native = w;
+            break :blk w;
+        },
+        .splitter => |s| blk: {
+            const orientation = switch (s.orientation) {
+                .horizontal => gtk_orientation_horizontal,
+                .vertical => gtk_orientation_vertical,
+            };
+            const w = gtk_paned_new(orientation);
+            gtk_paned_set_start_child(w, realize(s.first));
+            gtk_paned_set_end_child(w, realize(s.second));
+            s.native = w;
+            break :blk w;
+        },
+        .scroll_area => |s| blk: {
+            const w = gtk_scrolled_window_new();
+            if (s.child) |child| gtk_scrolled_window_set_child(w, realize(child));
+            s.native = w;
+            break :blk w;
+        },
+        .list => |list| blk: {
+            const w = gtk_list_box_new();
+            var i: usize = 0;
+            while (i < list.model.rowCount()) : (i += 1) {
+                gtk_list_box_append(w, gtk_label_new(list.model.rowText(i).ptr));
+            }
+            list.native = w;
+            break :blk w;
+        },
+        .gpu_view => |g| blk: {
+            const w = gtk_box_new(gtk_orientation_vertical, 0);
+            gtk_widget_set_size_request(w, @intCast(g.width), @intCast(g.height));
+            g.native = w;
+            break :blk w;
+        },
+        inline else => |w, tag| blk: {
+            const box = gtk_box_new(gtk_orientation_vertical, 4);
+            const title = gtk_label_new(@tagName(tag));
+            gtk_box_append(box, title);
+            if (@hasField(@TypeOf(w.*), "native")) w.native = box;
+            const Ctx = struct {
+                box: *GtkWidget,
+                fn visit(b: *GtkWidget, child: widget.Widget) void {
+                    gtk_box_append(b, realize(child));
+                }
+            };
+            widget.forEachChild(widget.Widget.from(@TypeOf(w.*), w), box, Ctx.visit);
+            break :blk box;
         },
     };
     applyChrome(node, g);
@@ -515,6 +768,7 @@ fn attachInput(node: widget.Widget, g: *GtkWidget) void {
         .date_picker => |w| attachWidgetInput(g, w, onDateKey, onDatePointer),
         .time_picker => |w| attachWidgetInput(g, w, onTimeKey, onTimePointer),
         .date_time_picker => |w| attachWidgetInput(g, w, onDateTimeKey, onDateTimePointer),
+        else => {},
     }
 }
 

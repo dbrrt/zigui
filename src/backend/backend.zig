@@ -31,6 +31,17 @@
 //!   pub fn removeBoxChild(box: *widget.Box, child: widget.Widget) void
 //!   pub fn appendFormRow(form: *widget.Form, row: widget.Form.Row) void
 //!   pub fn removeFormRow(form: *widget.Form, index: usize) void
+//!   pub fn pushWidget(node: widget.Widget) void
+//!   pub fn showDialog(dialog: *extra.Dialog) void
+//!   pub fn hideDialog(dialog: *extra.Dialog) void
+//!   pub fn setWindowTitle(win: *Window, title: [:0]const u8) void
+//!   pub fn setWindowIcon(win: *Window, icon: [:0]const u8) void
+//!   pub fn setClipboard(text: []const u8) void
+//!   pub fn getClipboard(app: *App) ?[]const u8
+//!   pub fn setPalette(palette: model.Palette) void
+//!   pub fn messageBox(kind: kind.MessageKind, text: []const u8) kind.DialogButton
+//!   pub fn inputText(prompt: []const u8) ?[]const u8
+//!   pub fn fileDialog(mode: kind.FileDialogMode) ?[:0]const u8
 //!
 //! In the other direction, a backend translates native signals into
 //! `widget.notifyX` calls (`notifyChanged`, `notifyToggled`, ...), which

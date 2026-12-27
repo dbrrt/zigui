@@ -39,6 +39,10 @@ fmt:
 fmt-check:
     zig fmt --check build.zig build.zig.zon src examples
 
+# Run the widget gallery
+gallery:
+    zig build run-gallery -Dbackend={{ backend }}
+
 # Build with every backend that links on this machine
 build-all:
     zig build -Dbackend=headless

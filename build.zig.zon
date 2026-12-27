@@ -10,5 +10,7 @@
         "src",
         "examples",
         "README.md",
+        "WAVES.md",
+        "docs",
     },
 }

@@ -109,7 +109,12 @@ A GTK4 window on Linux needs the GTK4 runtime libraries, `libgtk-4-1` on Debian 
 | ![Slider](docs/screenshots/slider.png) | ![Box](docs/screenshots/box.png) | ![Form](docs/screenshots/form_layout.png) |
 | `Slider` | `Box` | `Form` |
 | `TextArea` | `RadioGroup` | `DatePicker` |
-| `TimePicker` | `DateTimePicker` | |
+| `TimePicker` | `DateTimePicker` | `SpinBox` |
+| `Switch` | `ProgressBar` | `SearchField` |
+| `Grid` | `TabWidget` | `List` |
+| `Table` | `Tree` | `Dialog` |
+
+The full Qt mapping is in [`docs/qt-parity.md`](docs/qt-parity.md). `examples/gallery.zig` constructs every public widget.
 
 ## Quick start
 
@@ -159,7 +164,8 @@ Clone the repository. Tasks go through `build.zig`.
 | `zig build run-form -Dbackend=gtk4` | Run the form demo in a GTK4 window |
 | `zig build run-counter` | Run the counter demo |
 | `zig build run-hello` | Run the hello example |
+| `zig build run-gallery` | Run the widget gallery |
 
 ## Roadmap
 
-[`WAVES.md`](WAVES.md) plans the next 150 waves toward parity with Qt Widgets and Qt Quick Controls.
+[`WAVES.md`](WAVES.md) records the 150 waves toward parity with Qt Widgets and Qt Quick Controls. [`docs/qt-parity.md`](docs/qt-parity.md) maps each Qt component to a zigui type.

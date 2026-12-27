@@ -19,6 +19,9 @@ const Signup = struct {
     country: *zigui.Dropdown,
     experience: *zigui.Slider,
     subscribe: *zigui.Checkbox,
+    notes: *zigui.TextArea,
+    plan: *zigui.RadioGroup,
+    start: *zigui.DatePicker,
     status: *zigui.Label,
     status_buf: [160]u8 = undefined,
 
@@ -70,6 +73,9 @@ const Signup = struct {
             \\  country    {s}
             \\  experience {d:.0} years
             \\  newsletter {}
+            \\  notes      {s}
+            \\  plan       {s}
+            \\  start      {d}-{d}-{d}
             \\
         , .{
             self.name.value,
@@ -78,6 +84,11 @@ const Signup = struct {
             self.country.selectedItem(),
             self.experience.value,
             self.subscribe.checked,
+            self.notes.value,
+            self.plan.selectedItem(),
+            self.start.year,
+            self.start.month,
+            self.start.day,
         });
 
         self.setStatus("submitted as {s}", .{self.email.value});
@@ -93,6 +104,9 @@ const Signup = struct {
         self.country.setSelected(0);
         self.experience.setValue(0);
         self.subscribe.setChecked(false);
+        self.notes.setText("");
+        self.plan.setSelected(0);
+        self.start.setDate(2026, 9, 20);
         self.setStatus("form reset", .{});
     }
 };
@@ -119,6 +133,9 @@ pub fn main() !void {
     const country = try win.dropdown(.{ .items = &countries });
     const experience = try win.slider(.{ .min = 0, .max = 20, .step = 1 });
     const subscribe = try win.checkbox(.{ .label = "Send me the newsletter" });
+    const notes = try win.textArea(.{ .placeholder = "Notes" });
+    const plan = try win.radioGroup(.{ .items = &.{ "Free", "Pro" } });
+    const start = try win.datePicker(.{ .year = 2026, .month = 9, .day = 20 });
 
     var signup: Signup = .{
         .name = name,
@@ -127,6 +144,9 @@ pub fn main() !void {
         .country = country,
         .experience = experience,
         .subscribe = subscribe,
+        .notes = notes,
+        .plan = plan,
+        .start = start,
         .status = status,
     };
 
@@ -147,6 +167,9 @@ pub fn main() !void {
         .{ .label = "Password", .field = .{ .text_input = password } },
         .{ .label = "Country", .field = .{ .dropdown = country } },
         .{ .label = "Experience", .field = .{ .slider = experience } },
+        .{ .label = "Notes", .field = .{ .text_area = notes } },
+        .{ .label = "Plan", .field = .{ .radio_group = plan } },
+        .{ .label = "Start", .field = .{ .date_picker = start } },
     } });
 
     const submit = try win.button(.{ .label = "Submit", .on_click = Signup.onSubmit, .ctx = &signup });
@@ -192,6 +215,9 @@ pub fn main() !void {
         country.select(2);
         experience.slide(7);
         subscribe.toggle();
+        notes.typeText("hello");
+        plan.select(1);
+        start.pick(2026, 10, 1);
         std.debug.print("  after edits       -> {s}\n", .{status.text});
 
         submit.click();

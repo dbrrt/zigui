@@ -1,8 +1,7 @@
 const std = @import("std");
 
-/// UI backend selection. `auto` currently resolves to `headless`; once the
-/// native backends are fleshed out it should resolve per target OS
-/// (linux -> gtk4, windows -> win32, macos -> cocoa).
+/// UI backend selection. `auto` resolves per target OS:
+/// linux -> gtk4, windows -> win32, macos -> cocoa, otherwise headless.
 const Backend = enum { auto, headless, gtk4, win32, cocoa };
 
 /// Locates a system shared library by base name (e.g. "gtk-4").
@@ -56,7 +55,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     const requested = b.option(Backend, "backend", "UI backend to compile (default: auto)") orelse .auto;
-    const backend: Backend = if (requested == .auto) .headless else requested;
+    const backend: Backend = if (requested == .auto) hostBackend(target) else requested;
 
     const options = b.addOptions();
     options.addOption(Backend, "backend", backend);
@@ -68,20 +67,16 @@ pub fn build(b: *std.Build) void {
     });
     mod.addOptions("build_options", options);
 
-    if (backend == .gtk4) {
-        mod.link_libc = true;
-        for ([_][]const u8{ "gtk-4", "gobject-2.0", "gio-2.0" }) |lib| {
-            const path = findSharedLibrary(b, lib) orelse {
-                std.log.err(
-                    "gtk4 backend: no lib{s}.so found. Install the GTK4 runtime " ++
-                        "(libgtk-4-1 on Debian/Ubuntu) or the dev package.",
-                    .{lib},
-                );
-                std.process.exit(1);
-            };
-            mod.addObjectFile(.{ .cwd_relative = path });
-        }
-    }
+    linkBackend(mod, backend);
+
+    const test_mod = b.addModule("zigui-test", .{
+        .root_source_file = b.path("src/zigui.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const test_options = b.addOptions();
+    test_options.addOption(Backend, "backend", .headless);
+    test_mod.addOptions("build_options", test_options);
 
     const examples = [_]struct {
         name: []const u8,
@@ -90,6 +85,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "form", .description = "Run the form demo" },
         .{ .name = "counter", .description = "Run the counter demo" },
         .{ .name = "hello", .description = "Run the minimal hello example" },
+        .{ .name = "gallery", .description = "Run the widget gallery" },
     };
     // `zig build run` is an alias for the flagship demo.
     const run_step = b.step("run", examples[0].description);
@@ -115,8 +111,49 @@ pub fn build(b: *std.Build) void {
         if (std.mem.eql(u8, example.name, examples[0].name)) run_step.dependOn(&run_cmd.step);
     }
 
-    const tests = b.addTest(.{ .root_module = mod });
+    const tests = b.addTest(.{ .root_module = test_mod });
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
+}
+
+fn hostBackend(target: std.Build.ResolvedTarget) Backend {
+    return switch (target.result.os.tag) {
+        .linux => .gtk4,
+        .macos => .cocoa,
+        .windows => .win32,
+        else => .headless,
+    };
+}
+
+fn linkBackend(mod: *std.Build.Module, backend: Backend) void {
+    switch (backend) {
+        .gtk4 => {
+            mod.link_libc = true;
+            for ([_][]const u8{ "gtk-4", "gobject-2.0", "gio-2.0" }) |lib| {
+                const path = findSharedLibrary(mod.owner, lib) orelse {
+                    std.log.err(
+                        "gtk4 backend: no lib{s}.so found. Install the GTK4 runtime " ++
+                            "(libgtk-4-1 on Debian/Ubuntu) or the dev package.",
+                        .{lib},
+                    );
+                    std.process.exit(1);
+                };
+                mod.addObjectFile(.{ .cwd_relative = path });
+            }
+        },
+        .cocoa => {
+            mod.link_libc = true;
+            mod.linkSystemLibrary("objc", .{});
+            mod.linkFramework("AppKit", .{});
+            mod.linkFramework("Foundation", .{});
+        },
+        .win32 => {
+            mod.link_libc = true;
+            mod.linkSystemLibrary("user32", .{});
+            mod.linkSystemLibrary("gdi32", .{});
+            mod.linkSystemLibrary("kernel32", .{});
+        },
+        else => {},
+    }
 }

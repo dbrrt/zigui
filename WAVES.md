@@ -1,8 +1,8 @@
 # zigui waves
 
-This file is the plan for the next 150 waves. Waves `001` through `015` landed. The tree ships `App`, `Window`, `Label`, `Button`, `TextInput` (including password), `TextArea`, `Checkbox`, `RadioGroup`, `Dropdown`, `Slider`, `DatePicker`, `TimePicker`, `DateTimePicker`, `Box`, and `Form`, with headless tests and a GTK4 peer. Waves `016` through `150` continue toward parity with Qt UI components: every user-facing type in Qt Widgets and Qt Quick Controls.
+This file is the plan for 150 waves. Waves `001` through `150` landed. The tree ships the Qt Widgets and Qt Quick Controls listed in the coverage table, with headless tests, a GTK4 peer, a Cocoa backend, and a Win32 backend.
 
-Do not restore `specs/`, `.specify/`, or a Spec Kit tree. Tests stay in Zig sources. A wave lands with `zig build test`. Each new widget follows the state and event convention in `README.md` and `src/widget.zig`. Headless is the default backend. GTK4 realizes the same tree. Win32 and Cocoa stay stubs until waves `132` and `133`.
+Do not restore `specs/`, `.specify/`, or a Spec Kit tree. Tests stay in Zig sources. A wave lands with `zig build test`. Each new widget follows the state and event convention in `README.md` and `src/widget.zig`. Headless is the test backend. GTK4, Cocoa, and Win32 realize the same tree.
 
 Each wave is one shippable slice. Later waves wait on the depends line. A wave that is only docs or a measurement says so.
 
@@ -16,7 +16,8 @@ Parity means a caller can build the same screen with a zigui widget, layout, dia
 - Enable/disable, validation styling, tooltips, focus, tab order, window close, key events, and pointer events.
 - Headless realization, simulation helpers (`click`, `typeText`, `toggle`, `select`, `slide`, `pick`), and GTK4 peers for that set.
 - Win32 and Cocoa modules that return `error.BackendNotImplemented`.
-- Waves `001` through `015` are done.
+- Waves `001` through `150` are done.
+- [`docs/qt-parity.md`](docs/qt-parity.md) maps every coverage row to a zigui type.
 
 ## Rules for every wave
 
@@ -1736,16 +1737,6 @@ A docs page lists every Qt component in the coverage table and the zigui type th
 
 ## Order
 
-`001` through `015` landed.
-
-`016` through `040` can start after `006` for any control that must honor disable. `025` waits on `015`. `034` can start immediately. `036` waits on `014`. `038` waits on `019`.
-
-Layout `041` through `055` can start immediately, except `045` waits on `044`, `049` waits on `047` and `048`, `050` waits on `047`, and `051` waits on `015`.
-
-Views `056` through `077` wait on their depends lines. `057` waits on `056`. `060` can start immediately. `064` can start immediately.
-
-Dialogs `078` through `089` wait on `078` where the depends line says so. Chrome `090` through `107` waits on `090` for main-window pieces.
-
-`108` waits on `001`. `110` waits on `003`. `132` and `133` can start once the current form widget set is the one those backends must realize; each later widget wave adds its Cocoa and Win32 peer after those backends exist. `134` waits on `132` and `133`. `150` waits on `136` and on every widget wave the checklist names.
+`001` through `150` landed.
 
 A wave that misses its gate does not start the waves that depend on it.
