@@ -141,6 +141,110 @@ fn expectMarkup(expected: []const u8, html: []const u8) !void {
     try std.testing.expectEqualStrings(expected, got);
 }
 
+/// The same subset as plain text plus styled runs, for engines without markup
+/// of their own (Win32 rich edit, NSAttributedString).
+pub const Parsed = struct {
+    arena: std.heap.ArenaAllocator,
+    text: []const u8 = "",
+    runs: []const Run = &.{},
+
+    pub const Style = enum { plain, bold, italic, underline, strike, heading, link };
+    /// Offsets count UTF-16 units, as both of those engines do.
+    pub const Run = struct {
+        from: usize,
+        to: usize,
+        style: Style = .plain,
+        /// Font size of a heading, else 0.
+        points: u8 = 0,
+        href: []const u8 = "",
+    };
+
+    pub fn deinit(self: *Parsed) void {
+        self.arena.deinit();
+    }
+};
+
+pub fn parse(gpa: std.mem.Allocator, html: []const u8) !Parsed {
+    var out: Parsed = .{ .arena = .init(gpa) };
+    errdefer out.arena.deinit();
+    const arena = out.arena.allocator();
+    var reader: Reader = .{ .arena = arena };
+    try reader.read(try fromHtml(arena, html));
+    out.text = reader.text.items;
+    var kept: std.ArrayList(Parsed.Run) = .empty;
+    for (reader.runs.items) |run| if (run.style != .plain and run.to > run.from) try kept.append(arena, run);
+    out.runs = kept.items;
+    return out;
+}
+
+/// Walks the output of `fromHtml`, which is always balanced.
+const Reader = struct {
+    arena: std.mem.Allocator,
+    text: std.ArrayList(u8) = .empty,
+    length: usize = 0,
+    runs: std.ArrayList(Parsed.Run) = .empty,
+    open: std.ArrayList(usize) = .empty,
+
+    fn read(r: *Reader, source: []const u8) error{OutOfMemory}!void {
+        var i: usize = 0;
+        while (i < source.len) {
+            const special = std.mem.indexOfAnyPos(u8, source, i, "<&") orelse source.len;
+            try r.append(source[i..special]);
+            if (special == source.len) return;
+            const closing: u8 = if (source[special] == '<') '>' else ';';
+            const end = std.mem.indexOfScalarPos(u8, source, special, closing) orelse return;
+            const body = source[special + 1 .. end];
+            if (closing == '>') try r.tag(body) else try r.entity(body);
+            i = end + 1;
+        }
+    }
+
+    fn append(r: *Reader, piece: []const u8) !void {
+        try r.text.appendSlice(r.arena, piece);
+        r.length += std.unicode.calcUtf16LeLen(piece) catch piece.len;
+    }
+
+    fn entity(r: *Reader, name: []const u8) !void {
+        const names = [_][2][]const u8{ .{ "amp", "&" }, .{ "lt", "<" }, .{ "gt", ">" }, .{ "quot", "\"" }, .{ "apos", "'" } };
+        for (names) |pair| if (std.mem.eql(u8, pair[0], name)) return r.append(pair[1]);
+        if (name.len < 2 or name[0] != '#') return;
+        const hex = name[1] == 'x' or name[1] == 'X';
+        const point = std.fmt.parseInt(u21, name[if (hex) 2 else 1..], if (hex) 16 else 10) catch return;
+        var buf: [4]u8 = undefined;
+        const length = std.unicode.utf8Encode(point, &buf) catch return;
+        try r.append(buf[0..length]);
+    }
+
+    fn tag(r: *Reader, body: []const u8) !void {
+        if (body.len > 0 and body[0] == '/') {
+            if (r.open.pop()) |index| r.runs.items[index].to = r.length;
+            return;
+        }
+        var run: Parsed.Run = .{ .from = r.length, .to = r.length };
+        const simple = [_]struct { []const u8, Parsed.Style }{ .{ "b", .bold }, .{ "i", .italic }, .{ "u", .underline }, .{ "s", .strike } };
+        for (simple) |pair| if (std.mem.eql(u8, pair[0], body)) {
+            run.style = pair[1];
+        };
+        if (std.mem.startsWith(u8, body, "span")) {
+            run.style = .heading;
+            run.points = if (std.mem.indexOf(u8, body, "xx-large") != null) 20 else if (std.mem.indexOf(u8, body, "x-large") != null) 16 else 13;
+        }
+        if (std.mem.startsWith(u8, body, "a ")) {
+            run.style = .link;
+            const start = std.mem.indexOfScalar(u8, body, '"') orelse 0;
+            const end = std.mem.lastIndexOfScalar(u8, body, '"') orelse 0;
+            if (end > start) {
+                // The address has entities of its own.
+                var address: Reader = .{ .arena = r.arena };
+                try address.read(body[start + 1 .. end]);
+                run.href = address.text.items;
+            }
+        }
+        try r.open.append(r.arena, r.runs.items.len);
+        try r.runs.append(r.arena, run);
+    }
+};
+
 test "html subset becomes balanced markup" {
     try expectMarkup("<b>bold</b> <i>it</i>", "<strong>bold</strong> <em>it</em>");
     try expectMarkup("one\ntwo", "<p>one</p><p>two</p>");
@@ -155,4 +259,16 @@ test "broken html cannot break the markup" {
     try expectMarkup("1 &lt; 2 &amp;&amp; 3 &gt; 2 &amp; &lt;", "1 < 2 && 3 > 2 & &lt;");
     try expectMarkup("text", "<blink>text</blink>");
     try expectMarkup("no target", "<a>no target</a>");
+}
+
+test "parse gives text and styled runs in UTF-16 units" {
+    var parsed = try parse(std.testing.allocator, "<h1>é😀</h1><p>a &amp; <b>b</b> <a href='x?a=1&amp;b=2'>go</a>");
+    defer parsed.deinit();
+    try std.testing.expectEqualStrings("é😀\na & b go", parsed.text);
+    try std.testing.expectEqual(3, parsed.runs.len);
+    try std.testing.expectEqual(3, parsed.runs[0].to);
+    try std.testing.expectEqual(20, parsed.runs[0].points);
+    try std.testing.expectEqual(8, parsed.runs[1].from);
+    try std.testing.expectEqual(.bold, parsed.runs[1].style);
+    try std.testing.expectEqualStrings("x?a=1&b=2", parsed.runs[2].href);
 }

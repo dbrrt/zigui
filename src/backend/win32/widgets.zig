@@ -1857,104 +1857,23 @@ fn showRichText(p: *Peer, w: *extra.TextEdit) void {
     _ = sendPtr(p.hwnd, 0x437, 0, &was);
 }
 
-/// Walks the output of `markup.fromHtml`, which is always balanced.
-const Markup = struct {
-    gpa: std.mem.Allocator,
-    text: std.ArrayList(u8) = .empty,
-    runs: std.ArrayList(Run) = .empty,
-
-    const Run = struct { from: usize, to: usize = 0, effects: u32 = 0, height: i32 = 0, href: []const u8 = "", open: bool = true };
-
-    fn deinit(m: *Markup) void {
-        m.text.deinit(m.gpa);
-        m.runs.deinit(m.gpa);
-    }
-
-    fn parse(m: *Markup, source: []const u8) !void {
-        var i: usize = 0;
-        while (i < source.len) {
-            switch (source[i]) {
-                '<' => {
-                    const end = std.mem.indexOfScalarPos(u8, source, i, '>') orelse return;
-                    try m.tag(source[i + 1 .. end]);
-                    i = end + 1;
-                },
-                '&' => {
-                    const end = std.mem.indexOfScalarPos(u8, source, i, ';') orelse return;
-                    try m.entity(source[i + 1 .. end]);
-                    i = end + 1;
-                },
-                else => |byte| {
-                    try m.text.append(m.gpa, byte);
-                    i += 1;
-                },
-            }
-        }
-    }
-
-    fn entity(m: *Markup, entity_name: []const u8) !void {
-        const names = [_]struct { []const u8, []const u8 }{ .{ "amp", "&" }, .{ "lt", "<" }, .{ "gt", ">" }, .{ "quot", "\"" }, .{ "apos", "'" }, .{ "nbsp", "\u{a0}" } };
-        for (names) |pair| if (std.mem.eql(u8, pair[0], entity_name)) return m.text.appendSlice(m.gpa, pair[1]);
-        if (entity_name.len < 2 or entity_name[0] != '#') return;
-        const hex = entity_name[1] == 'x' or entity_name[1] == 'X';
-        const point = std.fmt.parseInt(u21, entity_name[if (hex) 2 else 1..], if (hex) 16 else 10) catch return;
-        var buf: [4]u8 = undefined;
-        const length = std.unicode.utf8Encode(point, &buf) catch return;
-        try m.text.appendSlice(m.gpa, buf[0..length]);
-    }
-
-    fn tag(m: *Markup, body: []const u8) !void {
-        const at = units(m.text.items);
-        if (body.len > 0 and body[0] == '/') {
-            var i = m.runs.items.len;
-            while (i > 0) {
-                i -= 1;
-                if (!m.runs.items[i].open) continue;
-                m.runs.items[i].to = at;
-                m.runs.items[i].open = false;
-                return;
-            }
-            return;
-        }
-        var run: Run = .{ .from = at };
-        if (std.mem.eql(u8, body, "b")) run.effects = cfm_bold;
-        if (std.mem.eql(u8, body, "i")) run.effects = cfm_italic;
-        if (std.mem.eql(u8, body, "u")) run.effects = cfm_underline;
-        if (std.mem.eql(u8, body, "s")) run.effects = cfm_strike;
-        if (std.mem.startsWith(u8, body, "span")) {
-            run.effects = cfm_bold;
-            run.height = if (std.mem.indexOf(u8, body, "xx-large") != null) 400 else if (std.mem.indexOf(u8, body, "x-large") != null) 320 else 260;
-        }
-        if (std.mem.startsWith(u8, body, "a ")) {
-            run.effects = cfm_link;
-            if (std.mem.indexOfScalar(u8, body, '"')) |start| {
-                const end = std.mem.lastIndexOfScalar(u8, body, '"').?;
-                if (end > start) run.href = body[start + 1 .. end];
-            }
-        }
-        try m.runs.append(m.gpa, run);
-    }
-};
-
-fn parseMarkup(gpa: std.mem.Allocator, html: []const u8, arena: std.mem.Allocator) !Markup {
-    const converted = try markup.fromHtml(arena, html);
-    var parsed: Markup = .{ .gpa = gpa };
-    errdefer parsed.deinit();
-    try parsed.parse(converted);
-    return parsed;
-}
-
 fn showMarkup(p: *Peer, html: []const u8) void {
-    var arena: std.heap.ArenaAllocator = .init(p.env.gpa);
-    defer arena.deinit();
-    var parsed = parseMarkup(p.env.gpa, html, arena.allocator()) catch return setText(p, p.hwnd, html);
+    var parsed = markup.parse(p.env.gpa, html) catch return setText(p, p.hwnd, html);
     defer parsed.deinit();
     p.busy = true;
     defer p.busy = false;
-    setText(p, p.hwnd, parsed.text.items);
-    for (parsed.runs.items) |run| {
-        if (run.effects == 0 or run.to <= run.from) continue;
-        format(p, run.from, run.to, .{ .mask = run.effects | if (run.height > 0) cfm_size else 0, .effects = run.effects, .height = run.height });
+    setText(p, p.hwnd, parsed.text);
+    for (parsed.runs) |run| {
+        const effects: u32 = switch (run.style) {
+            .plain => continue,
+            .bold, .heading => cfm_bold,
+            .italic => cfm_italic,
+            .underline => cfm_underline,
+            .strike => cfm_strike,
+            .link => cfm_link,
+        };
+        const height: i32 = @as(i32, run.points) * 20;
+        format(p, run.from, run.to, .{ .mask = effects | if (height > 0) cfm_size else 0, .effects = effects, .height = height });
     }
     const none: c.CharRange = .{ .min = 0, .max = 0 };
     _ = sendPtr(p.hwnd, 0x437, 0, &none);
@@ -1964,15 +1883,10 @@ fn showMarkup(p: *Peer, html: []const u8) void {
 fn onLink(p: *Peer, n: *const c.EnLink) void {
     if (n.msg != c.wm_lbuttonup) return;
     const w = p.node.?.text_browser;
-    var arena: std.heap.ArenaAllocator = .init(p.env.gpa);
-    defer arena.deinit();
-    var parsed = parseMarkup(p.env.gpa, w.html, arena.allocator()) catch return;
+    var parsed = markup.parse(p.env.gpa, w.html) catch return;
     defer parsed.deinit();
-    for (parsed.runs.items) |run| {
-        if (run.effects != cfm_link or n.range.min < run.from or n.range.min >= run.to) continue;
-        var plain: Markup = .{ .gpa = arena.allocator() };
-        plain.parse(run.href) catch return;
-        return w.activateLink(plain.text.items);
+    for (parsed.runs) |run| {
+        if (run.style == .link and n.range.min >= run.from and n.range.min < run.to) return w.activateLink(run.href);
     }
 }
 
