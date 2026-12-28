@@ -8,21 +8,9 @@ pub const Wide = [*:0]const u16;
 pub const Proc = *const fn (Hwnd, u32, usize, isize) callconv(.winapi) isize;
 pub const SubclassProc = *const fn (Hwnd, u32, usize, isize, usize, usize) callconv(.winapi) isize;
 
-pub const Point = extern struct { x: i32 = 0, y: i32 = 0 };
+pub const Point = @import("../layout.zig").Point;
 pub const Size = @import("../layout.zig").Size;
-pub const Rect = extern struct {
-    left: i32 = 0,
-    top: i32 = 0,
-    right: i32 = 0,
-    bottom: i32 = 0,
-
-    pub fn width(r: Rect) i32 {
-        return r.right - r.left;
-    }
-    pub fn height(r: Rect) i32 {
-        return r.bottom - r.top;
-    }
-};
+pub const Rect = @import("../layout.zig").Rect;
 pub const Msg = extern struct { hwnd: ?Hwnd = null, message: u32 = 0, wp: usize = 0, lp: isize = 0, time: u32 = 0, pt: Point = .{} };
 pub const WndClass = extern struct {
     style: u32 = 0,

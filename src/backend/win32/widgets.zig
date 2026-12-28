@@ -9,6 +9,7 @@ const std = @import("std");
 const c = @import("c.zig");
 const widgets = @This();
 const layouts = @import("../layout.zig");
+const canvases = @import("../canvas.zig");
 const draw = @import("draw.zig");
 const input = @import("input.zig");
 const widget = @import("../../widget.zig");
@@ -74,6 +75,9 @@ pub const Peer = struct {
     pub const measureControl = widgets.measureControl;
     pub const measurePart = widgets.measurePart;
     pub const arrangeScroll = widgets.arrangeScroll;
+    // And `canvas.zig`.
+    pub const Painter = draw.Painter;
+    pub const now = c.GetTickCount64;
 
     env: *widgets.Env,
     hwnd: Hwnd,
@@ -106,6 +110,21 @@ pub const Peer = struct {
 
     pub fn control(p: *Peer) Hwnd {
         return p.inner orelse p.hwnd;
+    }
+
+    pub fn extent(p: *Peer) c.Size {
+        var rect: c.Rect = .{};
+        _ = c.GetClientRect(p.hwnd, &rect);
+        return .{ .cx = rect.right, .cy = rect.bottom };
+    }
+
+    pub fn capture(p: *Peer, on: bool) void {
+        if (on) _ = c.SetCapture(p.hwnd) else if (c.GetCapture() == p.hwnd) _ = c.ReleaseCapture();
+    }
+
+    pub fn timer(p: *Peer, on: bool) void {
+        const id = 1;
+        if (on) _ = c.SetTimer(p.hwnd, id, 16, null) else _ = c.KillTimer(p.hwnd, id);
     }
 
     pub fn repaint(p: *Peer) void {
@@ -522,9 +541,9 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             p.natural = .{ .cx = cell.cx, .cy = cell.cy * 3 };
             return p;
         },
-        .month_grid => return canvas(env, parent, node, 0, 7 * draw.day_width, 6 * draw.day_height),
-        .day_of_week_row => return canvas(env, parent, node, 0, 7 * draw.day_width, draw.day_height),
-        .week_number_column => return canvas(env, parent, node, 0, draw.day_width, 6 * draw.day_height),
+        .month_grid => return canvas(env, parent, node, 0, 7 * canvases.day_width, 6 * canvases.day_height),
+        .day_of_week_row => return canvas(env, parent, node, 0, 7 * canvases.day_width, canvases.day_height),
+        .week_number_column => return canvas(env, parent, node, 0, canvases.day_width, 6 * canvases.day_height),
         .graphics_view => return canvas(env, parent, node, 0, 200, 120),
         .gpu_view => |w| return canvas(env, parent, node, 0, @intCast(w.width), @intCast(w.height)),
         .focus_frame => return canvas(env, parent, node, 0, 0, 0),

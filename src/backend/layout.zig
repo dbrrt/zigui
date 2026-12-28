@@ -7,6 +7,20 @@
 const std = @import("std");
 
 pub const Size = extern struct { cx: i32 = 0, cy: i32 = 0 };
+pub const Point = extern struct { x: i32 = 0, y: i32 = 0 };
+pub const Rect = extern struct {
+    left: i32 = 0,
+    top: i32 = 0,
+    right: i32 = 0,
+    bottom: i32 = 0,
+
+    pub fn width(r: Rect) i32 {
+        return r.right - r.left;
+    }
+    pub fn height(r: Rect) i32 {
+        return r.bottom - r.top;
+    }
+};
 pub const Kind = enum { none, vertical, horizontal, grid, stack, split, scroll, mdi };
 
 pub fn Kid(comptime Handle: type) type {
