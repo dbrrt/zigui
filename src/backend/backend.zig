@@ -36,12 +36,29 @@
 //!   pub fn hideDialog(dialog: *extra.Dialog) void
 //!   pub fn setWindowTitle(win: *Window, title: [:0]const u8) void
 //!   pub fn setWindowIcon(win: *Window, icon: [:0]const u8) void
-//!   pub fn setClipboard(text: []const u8) void
+//!   pub fn presentWindow(win: *Window) void
+//!   pub fn setWindowContent(win: *Window, previous: ?Widget) void
+//!   pub fn showSplash(splash: *extra.SplashScreen) void
+//!   pub fn hideSplash(splash: *extra.SplashScreen) void
+//!   pub fn setClipboard(app: *App, text: []const u8) void
 //!   pub fn getClipboard(app: *App) ?[]const u8
-//!   pub fn setPalette(palette: model.Palette) void
-//!   pub fn messageBox(kind: kind.MessageKind, text: []const u8) kind.DialogButton
-//!   pub fn inputText(prompt: []const u8) ?[]const u8
-//!   pub fn fileDialog(mode: kind.FileDialogMode) ?[:0]const u8
+//!   pub fn setPalette(app: *App, palette: model.Palette) void
+//!
+//! `pushWidget` redraws any widget without a dedicated setter from its fields.
+//!
+//! Dialogs block until the user answers. Null (or `.cancel`) means the user
+//! cancelled or the backend cannot show that dialog; a backend never invents
+//! an answer:
+//!
+//!   pub fn messageBox(app: *App, kind: kind.MessageKind, text: []const u8) kind.DialogButton
+//!   pub fn inputText(app: *App, prompt: []const u8) ?[]const u8
+//!   pub fn inputInt(app: *App, prompt: []const u8) ?i32
+//!   pub fn inputItem(app: *App, items: []const [:0]const u8) ?usize
+//!   pub fn fileDialog(app: *App, mode: kind.FileDialogMode) ?[:0]const u8
+//!   pub fn colorDialog(app: *App) ?model.Color
+//!   pub fn fontDialog(app: *App) ?model.FontChoice
+//!   pub fn printDialog(app: *App) ?[:0]const u8
+//!   pub fn pageSetupDialog(app: *App) ?[:0]const u8
 //!
 //! In the other direction, a backend translates native signals into
 //! `widget.notifyX` calls (`notifyChanged`, `notifyToggled`, ...), which

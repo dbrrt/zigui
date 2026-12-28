@@ -77,7 +77,7 @@ pub const App = struct {
 
     pub fn setClipboard(self: *App, text: []const u8) !void {
         self.clipboard_text = try self.arena().dupe(u8, text);
-        backend.Impl.setClipboard(text);
+        backend.Impl.setClipboard(self, text);
     }
 
     pub fn clipboard(self: *App) []const u8 {
@@ -87,12 +87,12 @@ pub const App = struct {
 
     pub fn setPalette(self: *App, palette: model.Palette) void {
         self.palette = palette;
-        backend.Impl.setPalette(palette);
+        backend.Impl.setPalette(self, palette);
     }
 
     pub fn createDialog(self: *App, title: [:0]const u8, content: ?widget.Widget) !*extra.Dialog {
         const dialog = try self.arena().create(extra.Dialog);
-        dialog.* = .{ .title = title, .content = content };
+        dialog.* = .{ .title = title, .content = content, .app = self };
         try self.dialogs.append(self.gpa, dialog);
         return dialog;
     }
@@ -104,8 +104,11 @@ pub const App = struct {
         return false;
     }
 
+    /// Asks the user and waits. Under the headless backend the answer comes
+    /// from `pending_button`. A native backend that cannot show the box
+    /// answers `.cancel`, never a made-up yes.
     pub fn messageBox(self: *App, kind_tag: kind.MessageKind, text: []const u8) kind.DialogButton {
-        if (backend.kind != .headless) return backend.Impl.messageBox(kind_tag, text);
+        if (backend.kind != .headless) return backend.Impl.messageBox(self, kind_tag, text);
         std.mem.doNotOptimizeAway(text);
         const chosen = self.pending_button orelse switch (kind_tag) {
             .question => kind.DialogButton.yes,
@@ -116,7 +119,7 @@ pub const App = struct {
     }
 
     pub fn inputText(self: *App, prompt: []const u8) ?[]const u8 {
-        if (backend.kind != .headless) return backend.Impl.inputText(prompt);
+        if (backend.kind != .headless) return backend.Impl.inputText(self, prompt);
         std.mem.doNotOptimizeAway(prompt);
         const text = self.pending_text;
         self.pending_text = null;
@@ -124,14 +127,15 @@ pub const App = struct {
     }
 
     pub fn inputInt(self: *App, prompt: []const u8) ?i32 {
-        _ = prompt;
+        if (backend.kind != .headless) return backend.Impl.inputInt(self, prompt);
         const value = self.pending_int;
         self.pending_int = null;
         return value;
     }
 
     pub fn inputItem(self: *App, items: []const [:0]const u8) ?usize {
-        _ = items;
+        if (items.len == 0) return null;
+        if (backend.kind != .headless) return backend.Impl.inputItem(self, items);
         const button = self.pending_button;
         self.pending_button = null;
         if (button == .cancel) return null;
@@ -139,7 +143,7 @@ pub const App = struct {
     }
 
     pub fn fileDialog(self: *App, mode: kind.FileDialogMode) ?[:0]const u8 {
-        if (backend.kind != .headless) return backend.Impl.fileDialog(mode);
+        if (backend.kind != .headless) return backend.Impl.fileDialog(self, mode);
         std.mem.doNotOptimizeAway(mode);
         const path = self.pending_path;
         self.pending_path = null;
@@ -147,12 +151,14 @@ pub const App = struct {
     }
 
     pub fn colorDialog(self: *App) ?model.Color {
+        if (backend.kind != .headless) return backend.Impl.colorDialog(self);
         const color = self.pending_color;
         self.pending_color = null;
         return color;
     }
 
     pub fn fontDialog(self: *App) ?model.FontChoice {
+        if (backend.kind != .headless) return backend.Impl.fontDialog(self);
         const font = self.pending_font;
         self.pending_font = null;
         return font;
@@ -161,17 +167,20 @@ pub const App = struct {
     pub fn showError(self: *App, text: []const u8, hide_again: bool) bool {
         if (self.error_suppressed.len > 0 and std.mem.eql(u8, self.error_suppressed, text)) return false;
         self.error_shown += 1;
+        if (backend.kind != .headless) _ = self.messageBox(.warning, text);
         if (hide_again) self.error_suppressed = self.arena().dupe(u8, text) catch text;
         return true;
     }
 
     pub fn printDialog(self: *App) ?[:0]const u8 {
+        if (backend.kind != .headless) return backend.Impl.printDialog(self);
         const page = self.pending_page;
         self.pending_page = null;
         return page;
     }
 
     pub fn pageSetupDialog(self: *App) ?[:0]const u8 {
+        if (backend.kind != .headless) return backend.Impl.pageSetupDialog(self);
         return self.printDialog();
     }
 

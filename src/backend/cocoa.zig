@@ -1,608 +1,356 @@
-//! Cocoa backend (macOS). Talks to AppKit through the Objective-C runtime so
-//! the rest of the toolkit stays backend-agnostic.
+//! Cocoa backend. Compiled only with `-Dbackend=cocoa`, which `auto` picks
+//! for macOS targets.
+//!
+//! This file is the backend contract and the application lifecycle:
+//!   cocoa/objc.zig     the Objective-C runtime
+//!   cocoa/classes.zig  the few classes of our own
+//!   cocoa/widgets.zig  one native peer per widget type, and layout
+//!   cocoa/draw.zig     peers AppKit has no control for
+//!   cocoa/input.zig    keys, pointer, focus and menus
+//!   cocoa/dialogs.zig  dialogs that wait for an answer, and the clipboard
 
 const std = @import("std");
+const o = @import("objc");
+const classes = @import("cocoa/classes.zig");
+const widgets = @import("cocoa/widgets.zig");
+const dialogs = @import("cocoa/dialogs.zig");
 const Window = @import("../window.zig").Window;
 const widget = @import("../widget.zig");
 const extra = @import("../extra.zig");
 const model = @import("../model.zig");
-const kind = @import("../kind.zig");
 const App = @import("../app.zig").App;
+const Id = o.Id;
+const Obj = o.Obj;
+const send = o.send;
 
 pub const name = "cocoa";
 
-const Id = ?*anyopaque;
-const Sel = ?*anyopaque;
-const Class = ?*anyopaque;
+pub const pushWidget = widgets.push;
+pub const setLabelText = widgets.setLabelText;
+pub const setInputText = widgets.setInputText;
+pub const setTextAreaText = widgets.setTextAreaText;
+pub const setCheckboxChecked = widgets.setCheckboxChecked;
+pub const setRadioSelected = widgets.setRadioSelected;
+pub const setDropdownSelected = widgets.setDropdownSelected;
+pub const setSliderValue = widgets.setSliderValue;
+pub const setDate = widgets.setDate;
+pub const setTime = widgets.setTime;
+pub const setDateTime = widgets.setDateTime;
+pub const setSensitive = widgets.setSensitive;
+pub const setValid = widgets.setValid;
+pub const grabFocus = widgets.grabFocus;
+pub const appendBoxChild = widgets.appendBoxChild;
+pub const removeBoxChild = widgets.removeBoxChild;
+pub const appendFormRow = widgets.appendFormRow;
+pub const removeFormRow = widgets.removeFormRow;
+pub const messageBox = dialogs.messageBox;
+pub const inputText = dialogs.inputText;
+pub const inputInt = dialogs.inputInt;
+pub const inputItem = dialogs.inputItem;
+pub const fileDialog = dialogs.fileDialog;
+pub const colorDialog = dialogs.colorDialog;
+pub const fontDialog = dialogs.fontDialog;
+pub const printDialog = dialogs.printDialog;
+pub const pageSetupDialog = dialogs.pageSetupDialog;
+pub const setClipboard = dialogs.setClipboard;
+pub const getClipboard = dialogs.getClipboard;
 
-extern fn objc_getClass(name: [*:0]const u8) Class;
-extern fn sel_registerName(name: [*:0]const u8) Sel;
-extern fn objc_msgSend() void;
-extern fn objc_allocateClassPair(superclass: Class, name: [*:0]const u8, extra_bytes: usize) Class;
-extern fn objc_registerClassPair(cls: Class) void;
-extern fn class_addMethod(cls: Class, name: Sel, imp: *const anyopaque, types: [*:0]const u8) bool;
-extern fn objc_setAssociatedObject(object: Id, key: *const anyopaque, value: Id, policy: usize) void;
-extern fn objc_getAssociatedObject(object: Id, key: *const anyopaque) Id;
-
-var assoc_key: u8 = 0;
-var target_class: Class = null;
-var delegate_class: Class = null;
-
-fn cls(class_name: [*:0]const u8) Class {
-    return objc_getClass(class_name);
-}
-fn sel(sel_name: [*:0]const u8) Sel {
-    return sel_registerName(sel_name);
-}
-
-fn msg(obj: Id, selector: Sel) Id {
-    const f: *const fn (Id, Sel) callconv(.c) Id = @ptrCast(&objc_msgSend);
-    return f(obj, selector);
-}
-fn msg1(obj: Id, selector: Sel, a: Id) Id {
-    const f: *const fn (Id, Sel, Id) callconv(.c) Id = @ptrCast(&objc_msgSend);
-    return f(obj, selector, a);
-}
-fn msgBool(obj: Id, selector: Sel, value: bool) void {
-    const f: *const fn (Id, Sel, i8) callconv(.c) void = @ptrCast(&objc_msgSend);
-    f(obj, selector, if (value) 1 else 0);
-}
-fn msgI64(obj: Id, selector: Sel, value: i64) void {
-    const f: *const fn (Id, Sel, i64) callconv(.c) void = @ptrCast(&objc_msgSend);
-    f(obj, selector, value);
-}
-fn msgF64(obj: Id, selector: Sel, value: f64) void {
-    const f: *const fn (Id, Sel, f64) callconv(.c) void = @ptrCast(&objc_msgSend);
-    f(obj, selector, value);
-}
-fn msgU64(obj: Id, selector: Sel, value: u64) Id {
-    const f: *const fn (Id, Sel, u64) callconv(.c) Id = @ptrCast(&objc_msgSend);
-    return f(obj, selector, value);
-}
-fn getF64(obj: Id, selector: Sel) f64 {
-    const f: *const fn (Id, Sel) callconv(.c) f64 = @ptrCast(&objc_msgSend);
-    return f(obj, selector);
-}
-fn getI64(obj: Id, selector: Sel) i64 {
-    const f: *const fn (Id, Sel) callconv(.c) i64 = @ptrCast(&objc_msgSend);
-    return f(obj, selector);
+fn application() Obj {
+    return send(Id, o.class("NSApplication"), "sharedApplication", .{}).?;
 }
 
-const NSRect = extern struct {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-};
-
-fn msgRect(obj: Id, selector: Sel, rect: NSRect, style: u64, backing: u64, defer_flag: bool) Id {
-    const f: *const fn (Id, Sel, NSRect, u64, u64, i8) callconv(.c) Id = @ptrCast(&objc_msgSend);
-    return f(obj, selector, rect, style, backing, if (defer_flag) 1 else 0);
+pub fn setTooltip(handle: *anyopaque, tooltip: [:0]const u8) void {
+    widgets.setTooltip(handle, tooltip);
 }
 
-fn nsstring(text: [*:0]const u8) Id {
-    const f: *const fn (Class, Sel, [*:0]const u8) callconv(.c) Id = @ptrCast(&objc_msgSend);
-    return f(cls("NSString"), sel("stringWithUTF8String:"), text);
+pub fn presentWindow(win: *Window) void {
+    if (win.app.backend_ctx.running) win.app.backend_ctx.present(win) catch {};
 }
 
-fn nsstringSlice(text: []const u8) Id {
-    var buf: [512]u8 = undefined;
-    const len = @min(text.len, buf.len - 1);
-    @memcpy(buf[0..len], text[0..len]);
-    buf[len] = 0;
-    return nsstring(@ptrCast(&buf));
-}
-
-fn utf8(str: Id) []const u8 {
-    if (str == null) return "";
-    const f: *const fn (Id, Sel) callconv(.c) ?[*:0]const u8 = @ptrCast(&objc_msgSend);
-    const ptr = f(str, sel("UTF8String")) orelse return "";
-    return std.mem.span(ptr);
-}
-
-fn ensureClasses() void {
-    if (target_class != null) return;
-    const target = objc_allocateClassPair(cls("NSObject"), "ZigUITarget", 0);
-    _ = class_addMethod(target, sel("onClick:"), @ptrCast(&onClick), "v@:@");
-    _ = class_addMethod(target, sel("onToggle:"), @ptrCast(&onToggle), "v@:@");
-    _ = class_addMethod(target, sel("onText:"), @ptrCast(&onText), "v@:@");
-    _ = class_addMethod(target, sel("onSlide:"), @ptrCast(&onSlide), "v@:@");
-    _ = class_addMethod(target, sel("onSelect:"), @ptrCast(&onSelect), "v@:@");
-    objc_registerClassPair(target);
-    target_class = target;
-
-    const delegate = objc_allocateClassPair(cls("NSObject"), "ZigUIWindowDelegate", 0);
-    _ = class_addMethod(delegate, sel("windowShouldClose:"), @ptrCast(&onShouldClose), "c@:@");
-    objc_registerClassPair(delegate);
-    delegate_class = delegate;
-}
-
-var ptr_map_keys: [256]usize = [_]usize{0} ** 256;
-var ptr_map_vals: [256]?*anyopaque = [_]?*anyopaque{null} ** 256;
-
-fn remember(obj: Id, value: *anyopaque) void {
-    const key = @intFromPtr(obj);
-    for (&ptr_map_keys, 0..) |*slot, i| {
-        if (slot.* == 0 or slot.* == key) {
-            slot.* = key;
-            ptr_map_vals[i] = value;
-            return;
-        }
-    }
-}
-
-fn lookup(obj: Id) ?*anyopaque {
-    const key = @intFromPtr(obj);
-    for (ptr_map_keys, 0..) |slot, i| {
-        if (slot == key) return ptr_map_vals[i];
-    }
-    return null;
-}
-
-fn makeTarget(widget_ptr: *anyopaque) Id {
-    ensureClasses();
-    const obj = msg(msg(target_class, sel("alloc")), sel("init"));
-    if (obj) |target| remember(target, widget_ptr);
-    return obj;
-}
-
-fn widgetFrom(sender: Id) ?*anyopaque {
-    return lookup(sender);
-}
-
-fn onClick(_: Id, _: Sel, sender: Id) callconv(.c) void {
-    const ptr = widgetFrom(sender) orelse return;
-    const tag: *const widget.Widget = @ptrCast(@alignCast(ptr));
-    switch (tag.*) {
-        .button => |b| b.click(),
-        .tool_button => |b| b.click(),
-        .round_button => |b| b.click(),
-        .command_link => |b| b.click(),
-        .tab_button => |b| b.click(),
-        else => {},
-    }
-}
-
-fn onToggle(_: Id, _: Sel, sender: Id) callconv(.c) void {
-    const ptr = widgetFrom(sender) orelse return;
-    const tag: *const widget.Widget = @ptrCast(@alignCast(ptr));
-    const state = getI64(sender, sel("state")) != 0;
-    switch (tag.*) {
-        .checkbox => |c| c.notifyToggled(state),
-        .toggle_switch => |s| s.notifyToggled(state),
-        else => {},
-    }
-}
-
-fn onText(_: Id, _: Sel, sender: Id) callconv(.c) void {
-    const ptr = widgetFrom(sender) orelse return;
-    const tag: *const widget.Widget = @ptrCast(@alignCast(ptr));
-    const text = utf8(msg(sender, sel("stringValue")));
-    switch (tag.*) {
-        .text_input => |t| t.notifyChanged(text),
-        .text_area => |t| t.notifyChanged(text),
-        .search_field => |t| t.notifyChanged(text),
-        .text_edit => |t| t.notifyChanged(text),
-        else => {},
-    }
-}
-
-fn onSlide(_: Id, _: Sel, sender: Id) callconv(.c) void {
-    const ptr = widgetFrom(sender) orelse return;
-    const tag: *const widget.Widget = @ptrCast(@alignCast(ptr));
-    const value = getF64(sender, sel("doubleValue"));
-    switch (tag.*) {
-        .slider => |s| s.notifyValue(value),
-        .dial => |s| s.notifyValue(value),
-        .scroll_bar => |s| s.notifyValue(value),
-        .spin_box => |s| s.notifyValue(@intFromFloat(value)),
-        .double_spin_box => |s| s.notifyValue(value),
-        else => {},
-    }
-}
-
-fn onSelect(_: Id, _: Sel, sender: Id) callconv(.c) void {
-    const ptr = widgetFrom(sender) orelse return;
-    const tag: *const widget.Widget = @ptrCast(@alignCast(ptr));
-    const index: usize = @intCast(getI64(sender, sel("indexOfSelectedItem")));
-    switch (tag.*) {
-        .dropdown => |d| d.notifySelected(index),
-        .font_combo => |d| d.notifySelected(index),
-        else => {},
-    }
-}
-
-fn onShouldClose(_: Id, _: Sel, sender: Id) callconv(.c) i8 {
-    const ptr = lookup(sender) orelse return 1;
-    const win: *Window = @ptrCast(@alignCast(ptr));
-    return if (win.requestClose()) 1 else 0;
-}
-
-fn bind(view: Id, node: widget.Widget) void {
-    const boxed = std.heap.page_allocator.create(widget.Widget) catch return;
-    boxed.* = node;
-    const target = makeTarget(boxed);
-    _ = msg1(view, sel("setTarget:"), target);
-}
-
-pub fn setLabelText(label: *widget.Label, text: [:0]const u8) void {
-    if (label.native) |handle| _ = msg1(@ptrCast(handle), sel("setStringValue:"), nsstring(text.ptr));
-}
-pub fn setInputText(input: *widget.TextInput, text: [:0]const u8) void {
-    if (input.native) |handle| _ = msg1(@ptrCast(handle), sel("setStringValue:"), nsstring(text.ptr));
-}
-pub fn setTextAreaText(area: *widget.TextArea, text: [:0]const u8) void {
-    if (area.native) |handle| _ = msg1(@ptrCast(handle), sel("setString:"), nsstring(text.ptr));
-}
-pub fn setCheckboxChecked(box: *widget.Checkbox, checked: bool) void {
-    if (box.native) |handle| msgI64(@ptrCast(handle), sel("setState:"), if (checked) 1 else 0);
-}
-pub fn setRadioSelected(group: *widget.RadioGroup, index: usize) void {
-    if (index >= group.option_natives.len) return;
-    if (group.option_natives[index]) |handle| msgI64(@ptrCast(handle), sel("setState:"), 1);
-}
-pub fn setDropdownSelected(menu: *widget.Dropdown, index: usize) void {
-    if (menu.native) |handle| msgI64(@ptrCast(handle), sel("selectItemAtIndex:"), @intCast(index));
-}
-pub fn setSliderValue(scale: *widget.Slider, value: f64) void {
-    if (scale.native) |handle| msgF64(@ptrCast(handle), sel("setDoubleValue:"), value);
-}
-pub fn setDate(picker: *widget.DatePicker, year: u16, month: u8, day: u8) void {
-    _ = picker;
-    _ = year;
-    _ = month;
-    _ = day;
-}
-pub fn setTime(picker: *widget.TimePicker, hour: u8, minute: u8, second: u8) void {
-    _ = picker;
-    _ = hour;
-    _ = minute;
-    _ = second;
-}
-pub fn setDateTime(picker: *widget.DateTimePicker, year: u16, month: u8, day: u8, hour: u8, minute: u8, second: u8) void {
-    _ = picker;
-    _ = year;
-    _ = month;
-    _ = day;
-    _ = hour;
-    _ = minute;
-    _ = second;
-}
-pub fn setSensitive(native_handle: *anyopaque, enabled: bool) void {
-    msgBool(@ptrCast(native_handle), sel("setEnabled:"), enabled);
-}
-pub fn setValid(native_handle: *anyopaque, valid: bool) void {
-    _ = native_handle;
-    _ = valid;
-}
-pub fn setTooltip(native_handle: *anyopaque, tooltip: [:0]const u8) void {
-    _ = msg1(@ptrCast(native_handle), sel("setToolTip:"), nsstring(tooltip.ptr));
-}
-pub fn grabFocus(native_handle: *anyopaque) void {
-    _ = native_handle;
-}
 pub fn hideWindow(win: *Window) void {
-    if (win.native) |handle| _ = msg1(@ptrCast(handle), sel("orderOut:"), null);
+    if (win.native) |handle| send(void, handle, "orderOut:", .{null});
 }
-pub fn appendBoxChild(box: *widget.Box, child: widget.Widget) void {
-    if (box.native) |handle| _ = msg1(@ptrCast(handle), sel("addArrangedSubview:"), realize(child));
-}
-pub fn removeBoxChild(box: *widget.Box, child: widget.Widget) void {
-    if (box.native) |handle| {
-        if (widget.nativeOf(child)) |native_child| {
-            _ = msg1(@ptrCast(native_child), sel("removeFromSuperview"), null);
-            _ = handle;
-        }
-    }
-}
-pub fn appendFormRow(form: *widget.Form, row: widget.Form.Row) void {
-    if (form.native) |handle| {
-        if (!row.span) _ = msg1(@ptrCast(handle), sel("addArrangedSubview:"), msg1(msg(cls("NSTextField"), sel("alloc")), sel("init")));
-        _ = msg1(@ptrCast(handle), sel("addArrangedSubview:"), realize(row.field));
-    }
-}
-pub fn removeFormRow(form: *widget.Form, index: usize) void {
-    _ = form;
-    _ = index;
-}
-pub fn pushWidget(node: widget.Widget) void {
-    switch (node) {
-        .toggle_switch => |s| if (s.native) |h| msgI64(@ptrCast(h), sel("setState:"), if (s.checked) 1 else 0),
-        .spin_box => |s| if (s.native) |h| msgF64(@ptrCast(h), sel("setDoubleValue:"), @floatFromInt(s.value)),
-        .double_spin_box => |s| if (s.native) |h| msgF64(@ptrCast(h), sel("setDoubleValue:"), s.value),
-        .search_field => |s| {
-            if (s.native) |h| _ = msg1(@ptrCast(h), sel("setStringValue:"), nsstring(s.value.ptr));
-        },
-        .progress_bar => |p| if (p.native) |h| msgF64(@ptrCast(h), sel("setDoubleValue:"), p.value),
-        else => {},
-    }
-}
-pub fn showDialog(dialog: *extra.Dialog) void {
-    dialog.native = dialog;
-}
-pub fn hideDialog(dialog: *extra.Dialog) void {
-    dialog.native = null;
-}
+
 pub fn setWindowTitle(win: *Window, title: [:0]const u8) void {
-    if (win.native) |handle| _ = msg1(@ptrCast(handle), sel("setTitle:"), nsstring(title.ptr));
+    if (win.native) |handle| send(void, handle, "setTitle:", .{o.string(title)});
 }
+
+/// `icon` is the path of a picture. macOS windows have no icon of their own,
+/// so this changes the application's, in the Dock.
 pub fn setWindowIcon(win: *Window, icon: [:0]const u8) void {
-    _ = win;
-    _ = icon;
-}
-var clipboard_buf: [1024]u8 = undefined;
-var clipboard_len: usize = 0;
-pub fn setClipboard(text: []const u8) void {
-    const pb = msg(cls("NSPasteboard"), sel("generalPasteboard"));
-    _ = msg(pb, sel("clearContents"));
-    _ = msg1(pb, sel("setString:forType:"), nsstringSlice(text));
-    const n = @min(text.len, clipboard_buf.len);
-    @memcpy(clipboard_buf[0..n], text[0..n]);
-    clipboard_len = n;
-}
-pub fn getClipboard(app: *App) ?[]const u8 {
-    _ = app;
-    const pb = msg(cls("NSPasteboard"), sel("generalPasteboard"));
-    const str = msg1(pb, sel("stringForType:"), nsstring("public.utf8-plain-text"));
-    const text = utf8(str);
-    if (text.len == 0) return if (clipboard_len == 0) null else clipboard_buf[0..clipboard_len];
-    return text;
-}
-pub fn setPalette(palette: model.Palette) void {
-    _ = palette;
-}
-pub fn messageBox(kind_tag: kind.MessageKind, text: []const u8) kind.DialogButton {
-    _ = kind_tag;
-    _ = text;
-    return .ok;
-}
-pub fn inputText(prompt: []const u8) ?[]const u8 {
-    _ = prompt;
-    return null;
-}
-pub fn fileDialog(mode: kind.FileDialogMode) ?[:0]const u8 {
-    _ = mode;
-    return null;
+    if (win.native == null) return;
+    const image = send(Id, send(Id, o.class("NSImage"), "alloc", .{}), "initWithContentsOfFile:", .{o.string(icon)}) orelse return;
+    send(void, application(), "setApplicationIconImage:", .{image});
+    o.release(image);
 }
 
-fn labelView(text: [:0]const u8) Id {
-    const field = msg(msg(cls("NSTextField"), sel("alloc")), sel("init"));
-    _ = msg1(field, sel("setStringValue:"), nsstring(text.ptr));
-    msgBool(field, sel("setBezeled:"), false);
-    msgBool(field, sel("setDrawsBackground:"), false);
-    msgBool(field, sel("setEditable:"), false);
-    msgBool(field, sel("setSelectable:"), false);
-    return field;
+pub fn setWindowContent(win: *Window, previous: ?widget.Widget) void {
+    const handle = win.native orelse return;
+    const env = win.app.backend_ctx.ready(win.app) catch return;
+    // First: the new tree may reuse widgets of the old one.
+    if (previous) |old| if (widget.nativeOf(old)) |root| widgets.destroy(env, root);
+    fill(env, handle, win.content);
 }
 
-fn realize(node: widget.Widget) Id {
-    const view: Id = switch (node) {
-        .label => |l| blk: {
-            const v = labelView(l.text);
-            if (l.wrap) msgI64(v, sel("setMaximumNumberOfLines:"), 0);
-            l.native = v;
-            break :blk v;
-        },
-        .button => |b| blk: {
-            const v = msg(msg(cls("NSButton"), sel("alloc")), sel("init"));
-            _ = msg1(v, sel("setTitle:"), nsstring(b.label.ptr));
-            msgI64(v, sel("setBezelStyle:"), 1);
-            bind(v, node);
-            _ = msg1(v, sel("setAction:"), sel("onClick:"));
-            b.native = v;
-            break :blk v;
-        },
-        .text_input => |t| blk: {
-            const class_name: [*:0]const u8 = if (t.password or t.echo == .password) "NSSecureTextField" else "NSTextField";
-            const v = msg(msg(cls(class_name), sel("alloc")), sel("init"));
-            if (t.placeholder.len > 0) _ = msg1(v, sel("setPlaceholderString:"), nsstring(t.placeholder.ptr));
-            if (t.value.len > 0) _ = msg1(v, sel("setStringValue:"), nsstring(t.value.ptr));
-            if (t.read_only) msgBool(v, sel("setEditable:"), false);
-            bind(v, node);
-            _ = msg1(v, sel("setAction:"), sel("onText:"));
-            t.native = v;
-            break :blk v;
-        },
-        .text_area => |t| blk: {
-            const v = msg(msg(cls("NSTextView"), sel("alloc")), sel("init"));
-            if (t.value.len > 0) _ = msg1(v, sel("setString:"), nsstring(t.value.ptr));
-            t.native = v;
-            break :blk v;
-        },
-        .checkbox => |c| blk: {
-            const v = msg(msg(cls("NSButton"), sel("alloc")), sel("init"));
-            _ = msg1(v, sel("setTitle:"), nsstring(c.label.ptr));
-            msgI64(v, sel("setButtonType:"), 3);
-            msgI64(v, sel("setState:"), if (c.checked) 1 else 0);
-            bind(v, node);
-            _ = msg1(v, sel("setAction:"), sel("onToggle:"));
-            c.native = v;
-            break :blk v;
-        },
-        .radio_group => |g| blk: {
-            const stack = msg(msg(cls("NSStackView"), sel("alloc")), sel("init"));
-            msgI64(stack, sel("setOrientation:"), 1);
-            for (g.items, 0..) |item, i| {
-                const radio = msg(msg(cls("NSButton"), sel("alloc")), sel("init"));
-                _ = msg1(radio, sel("setTitle:"), nsstring(item.ptr));
-                msgI64(radio, sel("setButtonType:"), 4);
-                if (g.selected) |selected| {
-                    if (selected == i) msgI64(radio, sel("setState:"), 1);
-                }
-                g.option_natives[i] = radio;
-                _ = msg1(stack, sel("addArrangedSubview:"), radio);
-            }
-            g.native = stack;
-            break :blk stack;
-        },
-        .dropdown => |d| blk: {
-            const v = msg(msg(cls("NSPopUpButton"), sel("alloc")), sel("init"));
-            for (d.items) |item| _ = msg1(v, sel("addItemWithTitle:"), nsstring(item.ptr));
-            msgI64(v, sel("selectItemAtIndex:"), @intCast(d.selected));
-            bind(v, node);
-            _ = msg1(v, sel("setAction:"), sel("onSelect:"));
-            d.native = v;
-            break :blk v;
-        },
-        .slider => |s| blk: {
-            const v = msg(msg(cls("NSSlider"), sel("alloc")), sel("init"));
-            msgF64(v, sel("setMinValue:"), s.min);
-            msgF64(v, sel("setMaxValue:"), s.max);
-            msgF64(v, sel("setDoubleValue:"), s.value);
-            bind(v, node);
-            _ = msg1(v, sel("setAction:"), sel("onSlide:"));
-            s.native = v;
-            break :blk v;
-        },
-        .date_picker => |p| blk: {
-            const v = labelView("date");
-            p.native = v;
-            break :blk v;
-        },
-        .time_picker => |p| blk: {
-            const v = labelView("time");
-            p.native = v;
-            break :blk v;
-        },
-        .date_time_picker => |p| blk: {
-            const v = labelView("datetime");
-            p.native = v;
-            break :blk v;
-        },
-        .box => |bx| blk: {
-            const stack = msg(msg(cls("NSStackView"), sel("alloc")), sel("init"));
-            msgI64(stack, sel("setOrientation:"), if (bx.orientation == .vertical) 1 else 0);
-            msgF64(stack, sel("setSpacing:"), @floatFromInt(bx.spacing));
-            for (bx.children) |child| _ = msg1(stack, sel("addArrangedSubview:"), realize(child));
-            bx.native = stack;
-            break :blk stack;
-        },
-        .form => |f| blk: {
-            const stack = msg(msg(cls("NSStackView"), sel("alloc")), sel("init"));
-            msgI64(stack, sel("setOrientation:"), 1);
-            for (f.rows) |row| {
-                const line = msg(msg(cls("NSStackView"), sel("alloc")), sel("init"));
-                msgI64(line, sel("setOrientation:"), 0);
-                if (!row.span) _ = msg1(line, sel("addArrangedSubview:"), labelView(row.label));
-                _ = msg1(line, sel("addArrangedSubview:"), realize(row.field));
-                _ = msg1(stack, sel("addArrangedSubview:"), line);
-            }
-            f.native = stack;
-            break :blk stack;
-        },
-        .toggle_switch => |s| blk: {
-            const v = msg(msg(cls("NSSwitch"), sel("alloc")), sel("init"));
-            msgI64(v, sel("setState:"), if (s.checked) 1 else 0);
-            bind(v, node);
-            _ = msg1(v, sel("setAction:"), sel("onToggle:"));
-            s.native = v;
-            break :blk v;
-        },
-        .spin_box => |s| blk: {
-            const v = msg(msg(cls("NSTextField"), sel("alloc")), sel("init"));
-            msgF64(v, sel("setDoubleValue:"), @floatFromInt(s.value));
-            bind(v, node);
-            _ = msg1(v, sel("setAction:"), sel("onSlide:"));
-            s.native = v;
-            break :blk v;
-        },
-        .progress_bar => |p| blk: {
-            const v = msg(msg(cls("NSProgressIndicator"), sel("alloc")), sel("init"));
-            msgF64(v, sel("setMinValue:"), p.min);
-            msgF64(v, sel("setMaxValue:"), p.max);
-            msgF64(v, sel("setDoubleValue:"), p.value);
-            p.native = v;
-            break :blk v;
-        },
-        .search_field => |s| blk: {
-            const v = msg(msg(cls("NSSearchField"), sel("alloc")), sel("init"));
-            if (s.value.len > 0) _ = msg1(v, sel("setStringValue:"), nsstring(s.value.ptr));
-            bind(v, node);
-            _ = msg1(v, sel("setAction:"), sel("onText:"));
-            s.native = v;
-            break :blk v;
-        },
-        .busy_indicator => |b| blk: {
-            const v = msg(msg(cls("NSProgressIndicator"), sel("alloc")), sel("init"));
-            msgI64(v, sel("setStyle:"), 1);
-            if (b.running) _ = msg1(v, sel("startAnimation:"), null);
-            b.native = v;
-            break :blk v;
-        },
-        inline else => |w| blk: {
-            const stack = msg(msg(cls("NSStackView"), sel("alloc")), sel("init"));
-            msgI64(stack, sel("setOrientation:"), 1);
-            if (@hasField(@TypeOf(w.*), "native")) w.native = stack;
-            const Ctx = struct {
-                stack: Id,
-                fn visit(s: Id, child: widget.Widget) void {
-                    _ = msg1(s, sel("addArrangedSubview:"), realize(child));
-                }
-            };
-            widget.forEachChild(node, stack, Ctx.visit);
-            break :blk stack;
-        },
+fn fill(env: *widgets.Env, window: Obj, content: ?widget.Widget) void {
+    const holder = send(Id, window, "contentView", .{}) orelse return;
+    if (content) |node| _ = widgets.realize(env, holder, node);
+    widgets.layoutRoot(holder);
+}
+
+const style_titled = 1;
+const style_closable = 2;
+const style_minimizable = 4;
+const style_resizable = 8;
+
+fn newWindow(env: *widgets.Env, owner: @FieldType(classes.Root, "owner"), title: []const u8, size: o.Size, style: u64) !Obj {
+    const root = try env.gpa.create(classes.Root);
+    root.* = .{ .env = env, .owner = owner };
+    const frame: o.Rect = .{ .x = 200, .y = 200, .w = size.w, .h = size.h };
+    const buffered = 2;
+    const window = send(Id, send(Id, o.class(classes.window_class), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, style, @as(u64, buffered), false }) orelse {
+        env.gpa.destroy(root);
+        return error.CocoaCreateFailed;
     };
-    const tip = widget.tooltipOf(node);
-    if (tip.len > 0) {
-        if (view) |v| setTooltip(v, tip);
+    o.setContext(window, classes.window_class, root);
+    // The backend decides when it goes.
+    send(void, window, "setReleasedWhenClosed:", .{false});
+    send(void, window, "setTitle:", .{o.string(title)});
+    send(void, window, "setContentView:", .{widgets.flippedView(env)});
+    send(void, window, "setAutorecalculatesKeyViewLoop:", .{true});
+    send(void, window, "setAcceptsMouseMovedEvents:", .{true});
+    send(void, window, "setDelegate:", .{env.target});
+    if (env.palette != null) send(void, window, "setBackgroundColor:", .{widgets.nsColor(env.windowColor())});
+    return window;
+}
+
+fn dropWindow(env: *widgets.Env, window: Obj, content: ?widget.Widget) void {
+    const root = o.getContext(classes.Root, window, classes.window_class);
+    send(void, window, "setDelegate:", .{null});
+    o.setContext(window, classes.window_class, null);
+    send(void, window, "orderOut:", .{null});
+    if (content) |node| if (widget.nativeOf(node)) |view| widgets.destroy(env, view);
+    // Not at once: this may be running inside one of its events.
+    _ = send(Id, window, "autorelease", .{});
+    if (root) |r| env.gpa.destroy(r);
+}
+
+pub fn showDialog(dialog: *extra.Dialog) void {
+    const app = dialog.app orelse return;
+    if (!app.backend_ctx.running) return;
+    if (dialog.native) |existing| return send(void, existing, "makeKeyAndOrderFront:", .{null});
+    const env = app.backend_ctx.ready(app) catch return;
+    const window = newWindow(env, .{ .dialog = dialog }, dialog.title, .{ .w = 200, .h = 80 }, style_titled | style_closable | style_resizable) catch return;
+    dialog.native = window;
+    fill(env, window, dialog.content);
+    if (dialog.content) |content| if (widget.nativeOf(content)) |view| {
+        const margin = 2 * (widgets.window_margin + @as(i32, widgets.marginOf(content)));
+        const want = widgets.measure(env, view, 0);
+        send(void, window, "setContentSize:", .{o.Size{ .w = @floatFromInt(@max(200, want.cx + margin)), .h = @floatFromInt(want.cy + margin) }});
+        widgets.layoutRoot(send(Id, window, "contentView", .{}).?);
+    };
+    send(void, window, "center", .{});
+    send(void, window, "makeKeyAndOrderFront:", .{null});
+}
+
+pub fn hideDialog(dialog: *extra.Dialog) void {
+    const window = dialog.native orelse return;
+    const app = dialog.app orelse return;
+    const env = app.backend_ctx.env orelse return;
+    dialog.native = null;
+    dropWindow(env, window, dialog.content);
+}
+
+/// Shown before `run`, when there may be no `App` yet.
+pub fn showSplash(splash: *extra.SplashScreen) void {
+    if (splash.native != null) return;
+    const pool = send(Id, send(Id, o.class("NSAutoreleasePool"), "alloc", .{}), "init", .{});
+    defer send(void, pool, "drain", .{});
+    _ = application();
+    const image: Id = if (splash.image_path.len == 0) null else send(Id, send(Id, o.class("NSImage"), "alloc", .{}), "initWithContentsOfFile:", .{o.string(splash.image_path)});
+    defer o.release(image);
+    const size: o.Size = if (image) |picture| send(o.Size, picture, "size", .{}) else .{ .w = 360, .h = 160 };
+    const area: o.Rect = .{ .w = size.w, .h = size.h };
+    const borderless = 0;
+    const buffered = 2;
+    const window = send(Id, send(Id, o.class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ area, @as(u64, borderless), @as(u64, buffered), false }) orelse return;
+    send(void, window, "setReleasedWhenClosed:", .{false});
+    const content = send(Id, window, "contentView", .{});
+    if (image) |picture| {
+        const view = o.make("NSImageView");
+        send(void, view, "setFrame:", .{area});
+        send(void, view, "setImage:", .{picture});
+        send(void, content, "addSubview:", .{view});
     }
-    if (!widget.enabledOf(node)) {
-        if (view) |v| setSensitive(v, false);
+    if (splash.message.len > 0) {
+        const text = o.make("NSTextField");
+        for ([_][*:0]const u8{ "setBezeled:", "setDrawsBackground:", "setEditable:", "setSelectable:" }) |setter| send(void, text, setter, .{false});
+        widgets.setText(text, splash.message);
+        send(void, text, "sizeToFit", .{});
+        const fit = send(o.Rect, text, "frame", .{});
+        const y = if (image != null) 8 else (size.h - fit.h) / 2;
+        send(void, text, "setFrameOrigin:", .{o.Point{ .x = @max(0, (size.w - fit.w) / 2), .y = y }});
+        send(void, content, "addSubview:", .{text});
     }
-    return view;
+    send(void, window, "center", .{});
+    send(void, window, "setLevel:", .{level_floating});
+    send(void, window, "orderFrontRegardless", .{});
+    send(void, window, "display", .{});
+    splash.native = window;
+}
+
+const level_floating = 3;
+
+pub fn hideSplash(splash: *extra.SplashScreen) void {
+    const window = splash.native orelse return;
+    splash.native = null;
+    send(void, window, "orderOut:", .{null});
+    o.release(window);
+}
+
+pub fn setPalette(app: *App, palette: model.Palette) void {
+    const env = app.backend_ctx.ready(app) catch return;
+    env.palette = palette;
+    widgets.recolor(env);
+    for (app.windows.items) |win| if (win.native) |window| paintWindow(env, window);
+    for (app.dialogs.items) |dialog| if (dialog.native) |window| paintWindow(env, window);
+}
+
+fn paintWindow(env: *widgets.Env, window: Obj) void {
+    send(void, window, "setBackgroundColor:", .{widgets.nsColor(env.windowColor())});
+    send(void, window, "setViewsNeedDisplay:", .{true});
 }
 
 pub const Context = struct {
     gpa: std.mem.Allocator,
-    app: Id = null,
-    windows: []const *Window = &.{},
+    /// Holds what is made outside the event loop, which has pools of its own.
+    pool: Id,
+    /// Made on first use, because it points back at the `App`.
+    env: ?*widgets.Env = null,
+    running: bool = false,
 
     pub fn init(gpa: std.mem.Allocator, app_id: [:0]const u8) !Context {
         _ = app_id;
-        const nsapp = msg(cls("NSApplication"), sel("sharedApplication"));
-        msgI64(nsapp, sel("setActivationPolicy:"), 0);
-        return .{ .gpa = gpa, .app = nsapp };
+        const pool = send(Id, send(Id, o.class("NSAutoreleasePool"), "alloc", .{}), "init", .{});
+        const app = application();
+        // A program outside an .app bundle has no Dock entry or menu bar
+        // unless it asks.
+        const regular = 0;
+        if (o.responds(app, "setActivationPolicy:")) _ = send(bool, app, "setActivationPolicy:", .{regular});
+        classes.define();
+        return .{ .gpa = gpa, .pool = pool };
     }
 
     pub fn deinit(self: *Context) void {
-        _ = self;
+        if (self.env) |env| {
+            const app = application();
+            send(void, app, "setDelegate:", .{null});
+            send(void, app, "setMainMenu:", .{null});
+            for ([_]Obj{ env.font, env.bold, env.title, env.lcd }) |font| o.release(font);
+            env.peers.deinit(self.gpa);
+            o.setContext(env.target, widgets.target_class, null);
+            o.release(env.target);
+            self.gpa.destroy(env);
+        }
+        send(void, self.pool, "drain", .{});
+    }
+
+    pub fn ready(self: *Context, app: *App) !*widgets.Env {
+        if (self.env) |env| return env;
+        const env = try self.gpa.create(widgets.Env);
+        const fonts = o.class("NSFont");
+        const normal = 13.0;
+        const target = send(Id, send(Id, o.class(widgets.target_class), "alloc", .{}), "init", .{}).?;
+        env.* = .{
+            .gpa = self.gpa,
+            .app = app,
+            .target = target,
+            .font = send(Id, fonts, "systemFontOfSize:", .{normal}).?,
+            .bold = send(Id, fonts, "boldSystemFontOfSize:", .{normal}).?,
+            .title = send(Id, fonts, "boldSystemFontOfSize:", .{17.0}).?,
+            .lcd = send(Id, fonts, "userFixedPitchFontOfSize:", .{24.0}).?,
+        };
+        for ([_]Obj{ env.font, env.bold, env.title, env.lcd }) |font| o.retain(font);
+        o.setContext(target, widgets.target_class, env);
+        send(void, application(), "setDelegate:", .{target});
+        mainMenu(env);
+        self.env = env;
+        return env;
     }
 
     pub fn run(self: *Context, windows: []const *Window) !void {
-        self.windows = windows;
-        ensureClasses();
-        const delegate = msg(msg(delegate_class, sel("alloc")), sel("init"));
-        for (windows) |win| {
-            if (!win.visible) continue;
-            var style: u64 = 1 | 2 | 4; // titled, closable, miniaturizable
-            if (win.options.resizable) style |= 8;
-            const rect = NSRect{
-                .x = 200,
-                .y = 200,
-                .w = @floatFromInt(win.options.size.width),
-                .h = @floatFromInt(win.options.size.height),
-            };
-            const allocated = msg(cls("NSWindow"), sel("alloc"));
-            if (allocated == null) return error.CocoaWindowFailed;
-            const nswin = msgRect(allocated, sel("initWithContentRect:styleMask:backing:defer:"), rect, style, 2, false);
-            if (nswin == null) return error.CocoaWindowFailed;
-            _ = msg1(nswin, sel("setTitle:"), nsstring(win.options.title.ptr));
-            if (nswin) |window_obj| remember(window_obj, win);
-            _ = msg1(nswin, sel("setDelegate:"), delegate);
-            if (win.content) |root| _ = msg1(nswin, sel("setContentView:"), realize(root));
-            _ = msg1(nswin, sel("makeKeyAndOrderFront:"), null);
-            win.native = nswin;
-            win.scale = 1;
-        }
-        _ = msgBool(self.app, sel("activateIgnoringOtherApps:"), true);
-        _ = msg(self.app, sel("run"));
+        if (windows.len == 0) return;
+        const app = windows[0].app;
+        self.running = true;
+        defer self.running = false;
+        for (windows) |win| if (win.visible) try self.present(win);
+        for (app.dialogs.items) |dialog| if (dialog.open_flag) showDialog(dialog);
+        send(void, application(), "activateIgnoringOtherApps:", .{true});
+        send(void, application(), "run", .{});
+        // Destroying a peer clears the handle of its widget.
+        const env = self.env orelse return;
+        for (app.dialogs.items) |dialog| hideDialog(dialog);
+        for (app.windows.items) |win| if (win.native) |window| {
+            win.native = null;
+            dropWindow(env, window, win.content);
+        };
     }
 
     pub fn quit(self: *Context) void {
-        _ = msg1(self.app, sel("stop:"), null);
-        const event = msgU64(msgU64(cls("NSEvent"), sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"), 0), sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"), 0);
-        _ = event;
-        _ = msg1(self.app, sel("abortModal"), null);
+        if (!self.running) return;
+        const app = application();
+        send(void, app, "stop:", .{null});
+        // The loop looks at that only after its next event.
+        const app_defined = 15;
+        const event = send(Id, o.class("NSEvent"), "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:", .{
+            @as(u64, app_defined), o.Point{}, @as(u64, 0), 0.0, 0, null, @as(c_short, 0), 0, 0,
+        });
+        send(void, app, "postEvent:atStart:", .{ event, true });
+    }
+
+    fn present(self: *Context, win: *Window) !void {
+        if (win.native) |existing| return send(void, existing, "makeKeyAndOrderFront:", .{null});
+        const env = try self.ready(win.app);
+        const options = win.options;
+        var style: u64 = style_titled | style_closable;
+        if (options.minimizable) style |= style_minimizable;
+        if (options.resizable) style |= style_resizable;
+        const size: o.Size = .{ .w = @floatFromInt(options.size.width), .h = @floatFromInt(options.size.height) };
+        const window = try newWindow(env, .{ .window = win }, options.title, size, style);
+        win.native = window;
+        if (options.stay_on_top) send(void, window, "setLevel:", .{level_floating});
+        const zoom_button = 2;
+        if (!options.maximizable) if (send(Id, window, "standardWindowButton:", .{@as(u64, zoom_button)})) |button| {
+            send(void, button, "setEnabled:", .{false});
+        };
+        if (o.responds(window, "backingScaleFactor")) win.scale = send(f64, window, "backingScaleFactor", .{});
+        const icon = if (win.icon.len > 0) win.icon else options.icon;
+        if (icon.len > 0) setWindowIcon(win, icon);
+        fill(env, window, win.content);
+        send(void, window, "center", .{});
+        send(void, window, "makeKeyAndOrderFront:", .{null});
     }
 };
+
+/// Without this menu the usual shortcuts do nothing: AppKit finds Command-C
+/// and the like by their menu entries.
+fn mainMenu(env: *widgets.Env) void {
+    const bar = o.make("NSMenu");
+    const Entry = struct { []const u8, [*:0]const u8, []const u8 };
+    const app_menu = [_]Entry{ .{ "Hide", "hide:", "h" }, .{ "Quit", "quit:", "q" } };
+    const edit_menu = [_]Entry{
+        .{ "Undo", "undo:", "z" }, .{ "Redo", "redo:", "Z" },   .{ "Cut", "cut:", "x" },
+        .{ "Copy", "copy:", "c" }, .{ "Paste", "paste:", "v" }, .{ "Select All", "selectAll:", "a" },
+    };
+    for ([_][]const u8{ "", "Edit" }, [_][]const Entry{ &app_menu, &edit_menu }) |title, entries| {
+        const holder = send(Id, bar, "addItemWithTitle:action:keyEquivalent:", .{ o.string(title), null, o.string("") });
+        const menu = send(Id, send(Id, send(Id, o.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{o.string(title)}), "autorelease", .{});
+        for (entries) |entry| {
+            const item = send(Id, menu, "addItemWithTitle:action:keyEquivalent:", .{ o.string(entry[0]), o.sel(entry[1]), o.string(entry[2]) });
+            // The rest go to whatever has the focus.
+            if (std.mem.eql(u8, entry[0], "Quit")) send(void, item, "setTarget:", .{env.target});
+        }
+        send(void, bar, "setSubmenu:forItem:", .{ menu, holder });
+    }
+    send(void, application(), "setMainMenu:", .{bar});
+}

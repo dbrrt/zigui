@@ -1,445 +1,408 @@
-//! Win32 backend. Realizes the widget tree with USER32/COMCTL32 windows.
+//! Win32 backend (Windows 10 1703 or newer). Compiled only with
+//! `-Dbackend=win32`, which `auto` picks for Windows targets.
+//!
+//! This file is the backend contract and the application lifecycle:
+//!   win32/c.zig        declarations for the system libraries
+//!   win32/widgets.zig  one native peer per widget type, and layout
+//!   win32/draw.zig     peers Windows has no control for
+//!   win32/input.zig    keys, pointer, focus, menus and the message loop
+//!   win32/dialogs.zig  dialogs that wait for an answer, and the clipboard
+//!
+//! A few looks (placeholder text, moving progress bars) need version 6 of the
+//! common controls. An application asks for it with a manifest; see
+//! `examples/windows.manifest`.
 
 const std = @import("std");
+const c = @import("win32/c.zig");
+const widgets = @import("win32/widgets.zig");
+const input = @import("win32/input.zig");
+const dialogs = @import("win32/dialogs.zig");
 const Window = @import("../window.zig").Window;
 const widget = @import("../widget.zig");
 const extra = @import("../extra.zig");
 const model = @import("../model.zig");
-const kind = @import("../kind.zig");
 const App = @import("../app.zig").App;
+const L = widgets.L;
 
 pub const name = "win32";
 
-const HWND = ?*anyopaque;
-const HINSTANCE = ?*anyopaque;
-const WPARAM = usize;
-const LPARAM = isize;
-const LRESULT = isize;
-const UINT = u32;
-const BOOL = i32;
+/// Padding between the window edge and its content, at 96 dpi.
+const window_margin = 12;
 
-const WS_OVERLAPPEDWINDOW: u32 = 0x00CF0000;
-const WS_VISIBLE: u32 = 0x10000000;
-const WS_CHILD: u32 = 0x40000000;
-const WS_TABSTOP: u32 = 0x00010000;
-const WS_BORDER: u32 = 0x00800000;
-const BS_PUSHBUTTON: u32 = 0;
-const BS_AUTOCHECKBOX: u32 = 0x00000003;
-const BS_AUTORADIOBUTTON: u32 = 0x00000009;
-const ES_AUTOHSCROLL: u32 = 0x0080;
-const ES_PASSWORD: u32 = 0x0020;
-const ES_MULTILINE: u32 = 0x0004;
-const CBS_DROPDOWNLIST: u32 = 0x0003;
-const SW_SHOW: i32 = 5;
-const SW_HIDE: i32 = 0;
-const WM_DESTROY: UINT = 0x0002;
-const WM_CLOSE: UINT = 0x0010;
-const WM_COMMAND: UINT = 0x0111;
-const WM_HSCROLL: UINT = 0x0114;
-const BN_CLICKED: u16 = 0;
-const EN_CHANGE: u16 = 0x0300;
-const CBN_SELCHANGE: u16 = 1;
-const GWLP_USERDATA: i32 = -21;
+pub const pushWidget = widgets.push;
+pub const setLabelText = widgets.setLabelText;
+pub const setInputText = widgets.setInputText;
+pub const setTextAreaText = widgets.setTextAreaText;
+pub const setCheckboxChecked = widgets.setCheckboxChecked;
+pub const setRadioSelected = widgets.setRadioSelected;
+pub const setDropdownSelected = widgets.setDropdownSelected;
+pub const setSliderValue = widgets.setSliderValue;
+pub const setDate = widgets.setDate;
+pub const setTime = widgets.setTime;
+pub const setDateTime = widgets.setDateTime;
+pub const appendBoxChild = widgets.appendBoxChild;
+pub const removeBoxChild = widgets.removeBoxChild;
+pub const appendFormRow = widgets.appendFormRow;
+pub const removeFormRow = widgets.removeFormRow;
+pub const messageBox = dialogs.messageBox;
+pub const inputText = dialogs.inputText;
+pub const inputInt = dialogs.inputInt;
+pub const inputItem = dialogs.inputItem;
+pub const fileDialog = dialogs.fileDialog;
+pub const colorDialog = dialogs.colorDialog;
+pub const fontDialog = dialogs.fontDialog;
+pub const printDialog = dialogs.printDialog;
+pub const pageSetupDialog = dialogs.pageSetupDialog;
+pub const setClipboard = dialogs.setClipboard;
+pub const getClipboard = dialogs.getClipboard;
 
-extern "user32" fn RegisterClassW(wc: *const WNDCLASSW) u16;
-extern "user32" fn CreateWindowExW(ex: u32, class: [*:0]const u16, title: [*:0]const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: HWND, menu: ?*anyopaque, inst: HINSTANCE, param: ?*anyopaque) HWND;
-extern "user32" fn DefWindowProcW(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) LRESULT;
-extern "user32" fn ShowWindow(hwnd: HWND, cmd: i32) BOOL;
-extern "user32" fn UpdateWindow(hwnd: HWND) BOOL;
-extern "user32" fn GetMessageW(msg: *MSG, hwnd: HWND, min: UINT, max: UINT) BOOL;
-extern "user32" fn TranslateMessage(msg: *const MSG) BOOL;
-extern "user32" fn DispatchMessageW(msg: *const MSG) LRESULT;
-extern "user32" fn PostQuitMessage(code: i32) void;
-extern "user32" fn DestroyWindow(hwnd: HWND) BOOL;
-extern "user32" fn SetWindowTextW(hwnd: HWND, text: [*:0]const u16) BOOL;
-extern "user32" fn GetWindowTextW(hwnd: HWND, buf: [*]u16, max: i32) i32;
-extern "user32" fn EnableWindow(hwnd: HWND, enable: BOOL) BOOL;
-extern "user32" fn SetWindowLongPtrW(hwnd: HWND, index: i32, value: isize) isize;
-extern "user32" fn GetWindowLongPtrW(hwnd: HWND, index: i32) isize;
-extern "user32" fn SendMessageW(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) LRESULT;
-extern "user32" fn GetModuleHandleW(name: ?[*:0]const u16) HINSTANCE;
-extern "kernel32" fn MultiByteToWideChar(cp: UINT, flags: u32, src: [*]const u8, cb: i32, dst: ?[*]u16, cch: i32) i32;
-
-const WNDCLASSW = extern struct {
-    style: UINT = 0,
-    lpfnWndProc: *const fn (HWND, UINT, WPARAM, LPARAM) callconv(.c) LRESULT,
-    cbClsExtra: i32 = 0,
-    cbWndExtra: i32 = 0,
-    hInstance: HINSTANCE = null,
-    hIcon: ?*anyopaque = null,
-    hCursor: ?*anyopaque = null,
-    hbrBackground: ?*anyopaque = null,
-    lpszMenuName: ?[*:0]const u16 = null,
-    lpszClassName: [*:0]const u16,
-};
-
-const MSG = extern struct {
-    hwnd: HWND = null,
-    message: UINT = 0,
-    wParam: WPARAM = 0,
-    lParam: LPARAM = 0,
-    time: u32 = 0,
-    pt_x: i32 = 0,
-    pt_y: i32 = 0,
-};
-
-var class_registered = false;
-var next_id: u16 = 100;
-var id_map: [512]?*anyopaque = [_]?*anyopaque{null} ** 512;
-var windows_open: u32 = 0;
-
-fn utf16(text: []const u8, buf: []u16) [:0]const u16 {
-    const n = MultiByteToWideChar(65001, 0, text.ptr, @intCast(text.len), buf.ptr, @intCast(buf.len - 1));
-    const len: usize = if (n < 0) 0 else @intCast(n);
-    buf[len] = 0;
-    return buf[0..len :0];
+pub fn setSensitive(handle: *anyopaque, enabled: bool) void {
+    _ = c.EnableWindow(handle, @intFromBool(enabled));
 }
 
-fn allocId(ptr: *anyopaque) u16 {
-    const id = next_id;
-    next_id +%= 1;
-    if (id < id_map.len) id_map[id] = ptr;
-    return id;
-}
-
-fn wndProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) callconv(.c) LRESULT {
-    switch (msg) {
-        WM_CLOSE => {
-            const raw = GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-            if (raw != 0) {
-                const win: *Window = @ptrFromInt(@as(usize, @intCast(raw)));
-                if (!win.requestClose()) return 0;
-            }
-            _ = DestroyWindow(hwnd);
-            return 0;
-        },
-        WM_DESTROY => {
-            if (windows_open > 0) windows_open -= 1;
-            if (windows_open == 0) PostQuitMessage(0);
-            return 0;
-        },
-        WM_COMMAND => {
-            const id: u16 = @truncate(wp);
-            const code: u16 = @truncate(wp >> 16);
-            if (id < id_map.len) {
-                if (id_map[id]) |ptr| dispatchCommand(ptr, code, lp);
-            }
-            return 0;
-        },
-        else => return DefWindowProcW(hwnd, msg, wp, lp),
-    }
-}
-
-fn dispatchCommand(ptr: *anyopaque, code: u16, lp: LPARAM) void {
-    const node: *widget.Widget = @ptrCast(@alignCast(ptr));
-    switch (node.*) {
-        .button => |b| if (code == BN_CLICKED) b.click(),
-        .checkbox => |c| if (code == BN_CLICKED) c.toggle(),
-        .text_input => |t| if (code == EN_CHANGE) {
-            var wide: [256]u16 = undefined;
-            const hwnd: HWND = @ptrFromInt(@as(usize, @bitCast(lp)));
-            const n = GetWindowTextW(hwnd, &wide, wide.len);
-            var utf8_buf: [512]u8 = undefined;
-            const converted = std.unicode.utf16LeToUtf8(&utf8_buf, wide[0..@intCast(n)]) catch return;
-            t.notifyChanged(utf8_buf[0..converted]);
-        },
-        .dropdown => |d| if (code == CBN_SELCHANGE) {
-            const hwnd: HWND = @ptrFromInt(@as(usize, @bitCast(lp)));
-            const index = SendMessageW(hwnd, 0x0147, 0, 0); // CB_GETCURSEL
-            if (index >= 0) d.notifySelected(@intCast(index));
-        },
-        else => {},
-    }
-}
-
-fn ensureClass() void {
-    if (class_registered) return;
-    const class_name = [_:0]u16{ 'z', 'i', 'g', 'u', 'i' };
-    const wc = WNDCLASSW{
-        .lpfnWndProc = wndProc,
-        .hInstance = GetModuleHandleW(null),
-        .lpszClassName = &class_name,
-        .hbrBackground = @ptrFromInt(6),
-    };
-    _ = RegisterClassW(&wc);
-    class_registered = true;
-}
-
-fn createChild(parent: HWND, class: [*:0]const u16, title: []const u8, style: u32, x: i32, y: *i32, w: i32, h: i32, id: u16) HWND {
-    var wide: [256]u16 = undefined;
-    const text = utf16(title, &wide);
-    const hwnd = CreateWindowExW(0, class, text.ptr, WS_CHILD | WS_VISIBLE | style, x, y.*, w, h, parent, @ptrFromInt(id), GetModuleHandleW(null), null);
-    y.* += h + 8;
-    return hwnd;
-}
-
-fn realize(parent: HWND, node: widget.Widget, y: *i32) void {
-    const static_cls = [_:0]u16{ 'S', 'T', 'A', 'T', 'I', 'C' };
-    const button_cls = [_:0]u16{ 'B', 'U', 'T', 'T', 'O', 'N' };
-    const edit_cls = [_:0]u16{ 'E', 'D', 'I', 'T' };
-    const combo_cls = [_:0]u16{ 'C', 'O', 'M', 'B', 'O', 'B', 'O', 'X' };
-    switch (node) {
-        .label => |l| {
-            const hwnd = createChild(parent, &static_cls, l.text, 0, 12, y, 360, 22, 0);
-            l.native = hwnd;
-        },
-        .button => |b| {
-            const boxed = std.heap.page_allocator.create(widget.Widget) catch return;
-            boxed.* = node;
-            const id = allocId(boxed);
-            const hwnd = createChild(parent, &button_cls, b.label, BS_PUSHBUTTON | WS_TABSTOP, 12, y, 120, 28, id);
-            b.native = hwnd;
-        },
-        .text_input => |t| {
-            const boxed = std.heap.page_allocator.create(widget.Widget) catch return;
-            boxed.* = node;
-            const id = allocId(boxed);
-            var style: u32 = ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP;
-            if (t.password or t.echo == .password) style |= ES_PASSWORD;
-            const hwnd = createChild(parent, &edit_cls, t.value, style, 12, y, 240, 24, id);
-            t.native = hwnd;
-        },
-        .text_area => |t| {
-            const hwnd = createChild(parent, &edit_cls, t.value, ES_MULTILINE | WS_BORDER | WS_TABSTOP, 12, y, 360, 80, 0);
-            t.native = hwnd;
-        },
-        .checkbox => |c| {
-            const boxed = std.heap.page_allocator.create(widget.Widget) catch return;
-            boxed.* = node;
-            const id = allocId(boxed);
-            const hwnd = createChild(parent, &button_cls, c.label, BS_AUTOCHECKBOX | WS_TABSTOP, 12, y, 240, 24, id);
-            c.native = hwnd;
-        },
-        .radio_group => |g| {
-            for (g.items, 0..) |item, i| {
-                const hwnd = createChild(parent, &button_cls, item, BS_AUTORADIOBUTTON | WS_TABSTOP, 12, y, 240, 24, 0);
-                g.option_natives[i] = hwnd;
-            }
-            g.native = parent;
-        },
-        .dropdown => |d| {
-            const boxed = std.heap.page_allocator.create(widget.Widget) catch return;
-            boxed.* = node;
-            const id = allocId(boxed);
-            const hwnd = createChild(parent, &combo_cls, "", CBS_DROPDOWNLIST | WS_TABSTOP, 12, y, 240, 120, id);
-            for (d.items) |item| {
-                var wide: [256]u16 = undefined;
-                const text = utf16(item, &wide);
-                _ = SendMessageW(hwnd, 0x0143, 0, @bitCast(@intFromPtr(text.ptr))); // CB_ADDSTRING
-            }
-            _ = SendMessageW(hwnd, 0x014E, d.selected, 0); // CB_SETCURSEL
-            d.native = hwnd;
-        },
-        .slider => |s| {
-            const hwnd = createChild(parent, &static_cls, "slider", 0, 12, y, 240, 24, 0);
-            s.native = hwnd;
-        },
-        .box => |bx| {
-            bx.native = parent;
-            for (bx.children) |child| realize(parent, child, y);
-        },
-        .form => |f| {
-            f.native = parent;
-            for (f.rows) |row| {
-                if (!row.span) {
-                    _ = createChild(parent, &static_cls, row.label, 0, 12, y, 120, 22, 0);
-                    y.* -= 30;
-                }
-                realize(parent, row.field, y);
-            }
-        },
-        inline else => |w| {
-            if (@hasField(@TypeOf(w.*), "native")) w.native = parent;
-            const Ctx = struct {
-                parent: HWND,
-                y: *i32,
-                fn visit(ctx: *@This(), child: widget.Widget) void {
-                    realize(ctx.parent, child, ctx.y);
-                }
-            };
-            var ctx = Ctx{ .parent = parent, .y = y };
-            widget.forEachChild(node, &ctx, Ctx.visit);
-        },
-    }
-}
-
-pub fn setLabelText(label: *widget.Label, text: [:0]const u8) void {
-    if (label.native) |handle| {
-        var wide: [256]u16 = undefined;
-        _ = SetWindowTextW(@ptrCast(handle), utf16(text, &wide).ptr);
-    }
-}
-pub fn setInputText(input: *widget.TextInput, text: [:0]const u8) void {
-    if (input.native) |handle| {
-        var wide: [256]u16 = undefined;
-        _ = SetWindowTextW(@ptrCast(handle), utf16(text, &wide).ptr);
-    }
-}
-pub fn setTextAreaText(area: *widget.TextArea, text: [:0]const u8) void {
-    if (area.native) |handle| {
-        var wide: [512]u16 = undefined;
-        _ = SetWindowTextW(@ptrCast(handle), utf16(text, &wide).ptr);
-    }
-}
-pub fn setCheckboxChecked(box: *widget.Checkbox, checked: bool) void {
-    if (box.native) |handle| _ = SendMessageW(@ptrCast(handle), 0x00F1, if (checked) 1 else 0, 0);
-}
-pub fn setRadioSelected(group: *widget.RadioGroup, index: usize) void {
-    if (index < group.option_natives.len) {
-        if (group.option_natives[index]) |handle| _ = SendMessageW(@ptrCast(handle), 0x00F1, 1, 0);
-    }
-}
-pub fn setDropdownSelected(menu: *widget.Dropdown, index: usize) void {
-    if (menu.native) |handle| _ = SendMessageW(@ptrCast(handle), 0x014E, index, 0);
-}
-pub fn setSliderValue(scale: *widget.Slider, value: f64) void {
-    _ = scale;
-    _ = value;
-}
-pub fn setDate(picker: *widget.DatePicker, year: u16, month: u8, day: u8) void {
-    _ = picker;
-    _ = year;
-    _ = month;
-    _ = day;
-}
-pub fn setTime(picker: *widget.TimePicker, hour: u8, minute: u8, second: u8) void {
-    _ = picker;
-    _ = hour;
-    _ = minute;
-    _ = second;
-}
-pub fn setDateTime(picker: *widget.DateTimePicker, year: u16, month: u8, day: u8, hour: u8, minute: u8, second: u8) void {
-    _ = picker;
-    _ = year;
-    _ = month;
-    _ = day;
-    _ = hour;
-    _ = minute;
-    _ = second;
-}
-pub fn setSensitive(native_handle: *anyopaque, enabled: bool) void {
-    _ = EnableWindow(@ptrCast(native_handle), if (enabled) 1 else 0);
-}
-pub fn setValid(native_handle: *anyopaque, valid: bool) void {
-    _ = native_handle;
+pub fn setValid(handle: *anyopaque, valid: bool) void {
+    // The color is chosen from the widget when the field repaints.
     _ = valid;
+    _ = c.InvalidateRect(handle, null, 1);
 }
-pub fn setTooltip(native_handle: *anyopaque, tooltip: [:0]const u8) void {
-    _ = native_handle;
-    _ = tooltip;
+
+pub fn setTooltip(handle: *anyopaque, tooltip: [:0]const u8) void {
+    if (widgets.peerOf(handle)) |p| widgets.setTooltip(p, tooltip);
 }
-pub fn grabFocus(native_handle: *anyopaque) void {
-    _ = native_handle;
+
+pub fn grabFocus(handle: *anyopaque) void {
+    const target = if (widgets.peerOf(handle)) |p| p.control() else handle;
+    _ = c.SetFocus(target);
 }
+
+pub fn presentWindow(win: *Window) void {
+    if (win.app.backend_ctx.running) win.app.backend_ctx.present(win) catch {};
+}
+
 pub fn hideWindow(win: *Window) void {
-    if (win.native) |handle| _ = ShowWindow(@ptrCast(handle), SW_HIDE);
+    if (win.native) |handle| _ = c.ShowWindow(handle, 0);
 }
-pub fn appendBoxChild(box: *widget.Box, child: widget.Widget) void {
-    if (box.native) |handle| {
-        var y: i32 = 12;
-        realize(@ptrCast(handle), child, &y);
-    }
-}
-pub fn removeBoxChild(box: *widget.Box, child: widget.Widget) void {
-    _ = box;
-    if (widget.nativeOf(child)) |handle| _ = ShowWindow(@ptrCast(handle), SW_HIDE);
-}
-pub fn appendFormRow(form: *widget.Form, row: widget.Form.Row) void {
-    if (form.native) |handle| {
-        var y: i32 = 12;
-        realize(@ptrCast(handle), row.field, &y);
-    }
-}
-pub fn removeFormRow(form: *widget.Form, index: usize) void {
-    _ = form;
-    _ = index;
-}
-pub fn pushWidget(node: widget.Widget) void {
-    _ = node;
-}
-pub fn showDialog(dialog: *extra.Dialog) void {
-    dialog.native = dialog;
-}
-pub fn hideDialog(dialog: *extra.Dialog) void {
-    dialog.native = null;
-}
+
 pub fn setWindowTitle(win: *Window, title: [:0]const u8) void {
-    if (win.native) |handle| {
-        var wide: [256]u16 = undefined;
-        _ = SetWindowTextW(@ptrCast(handle), utf16(title, &wide).ptr);
+    const copy = widgets.wide(win.app.gpa, title);
+    defer widgets.freeWide(win.app.gpa, copy);
+    if (win.native) |handle| _ = c.SetWindowTextW(handle, copy.ptr);
+}
+
+/// `icon` is the path of an .ico file.
+pub fn setWindowIcon(win: *Window, icon: [:0]const u8) void {
+    const handle = win.native orelse return;
+    const copy = widgets.wide(win.app.gpa, icon);
+    defer widgets.freeWide(win.app.gpa, copy);
+    const image_icon = 1;
+    const from_file = 0x10;
+    for ([_]usize{ 0, 1 }, [_]i32{ 16, 32 }) |which, size| {
+        const image = c.LoadImageW(null, copy.ptr, image_icon, size, size, from_file) orelse continue;
+        _ = c.SendMessageW(handle, c.wm_seticon, which, @bitCast(@intFromPtr(image)));
     }
 }
-pub fn setWindowIcon(win: *Window, icon: [:0]const u8) void {
-    _ = win;
-    _ = icon;
+
+pub fn setWindowContent(win: *Window, previous: ?widget.Widget) void {
+    const handle = win.native orelse return;
+    // First: the new tree may reuse widgets of the old one.
+    if (previous) |old| if (widget.nativeOf(old)) |root| {
+        _ = c.DestroyWindow(root);
+    };
+    const env = win.app.backend_ctx.ready(win.app) catch return;
+    if (win.content) |content| _ = widgets.realize(env, handle, content);
+    layoutRoot(handle, win.content, env);
 }
-pub fn setClipboard(text: []const u8) void {
-    _ = text;
+
+fn layoutRoot(handle: c.Hwnd, content: ?widget.Widget, env: *widgets.Env) void {
+    const node = content orelse return;
+    const root = widget.nativeOf(node) orelse return;
+    var rect: c.Rect = .{};
+    _ = c.GetClientRect(handle, &rect);
+    const margin = env.px(window_margin + @as(i32, widgets.marginOf(node)));
+    widgets.place(root, margin, margin, @max(0, rect.right - 2 * margin), @max(0, rect.bottom - 2 * margin));
 }
-pub fn getClipboard(app: *App) ?[]const u8 {
-    _ = app;
-    return null;
+
+/// What a top-level window shows: a `Window` or a `Dialog`.
+const Root = struct {
+    env: *widgets.Env,
+    owner: union(enum) { window: *Window, dialog: *extra.Dialog },
+
+    fn content(self: *const Root) ?widget.Widget {
+        return switch (self.owner) {
+            .window => |w| w.content,
+            .dialog => |d| d.content,
+        };
+    }
+};
+
+const root_class = L("zigui.window");
+
+fn rootProc(hwnd: c.Hwnd, msg: u32, wp: usize, lp: isize) callconv(.winapi) isize {
+    const user_data = -21;
+    if (msg == c.wm_nccreate) {
+        const create: *const c.CreateStruct = @ptrFromInt(@as(usize, @bitCast(lp)));
+        const made: *Root = @ptrCast(@alignCast(create.param.?));
+        // Not GWLP_USERDATA: there the widgets expect a Peer.
+        _ = c.SetWindowLongPtrW(hwnd, 0, @bitCast(@intFromPtr(made)));
+        _ = c.SetWindowLongPtrW(hwnd, user_data, 0);
+        return c.DefWindowProcW(hwnd, msg, wp, lp);
+    }
+    const raw = c.GetWindowLongPtrW(hwnd, 0);
+    if (raw == 0) return c.DefWindowProcW(hwnd, msg, wp, lp);
+    const root: *Root = @ptrFromInt(@as(usize, @bitCast(raw)));
+    switch (msg) {
+        input.msg_window => return switch (root.owner) {
+            .window => |w| @bitCast(@intFromPtr(w)),
+            .dialog => 0,
+        },
+        c.wm_close => {
+            // Both hide the window. It is destroyed when the app ends, so
+            // `show` can bring it back.
+            switch (root.owner) {
+                .window => |w| _ = w.requestClose(),
+                .dialog => |d| d.notifyClosed(),
+            }
+            return 0;
+        },
+        c.wm_ncdestroy => {
+            _ = c.SetWindowLongPtrW(hwnd, 0, 0);
+            switch (root.owner) {
+                .window => |w| w.native = null,
+                .dialog => |d| d.native = null,
+            }
+            root.env.gpa.destroy(root);
+        },
+        c.wm_size => {
+            const minimized = 1;
+            if (wp != minimized) layoutRoot(hwnd, root.content(), root.env);
+            return 0;
+        },
+        c.wm_erase => {
+            var rect: c.Rect = .{};
+            _ = c.GetClientRect(hwnd, &rect);
+            if (root.env.background) |brush| _ = c.FillRect(@ptrFromInt(wp), &rect, brush);
+            return 1;
+        },
+        c.wm_dpichanged => {
+            const rect: *const c.Rect = @ptrFromInt(@as(usize, @bitCast(lp)));
+            const keep_order = 0x4 | 0x10;
+            _ = c.SetWindowPos(hwnd, null, rect.left, rect.top, rect.width(), rect.height(), keep_order);
+            // Text is measured per process, so only the reported scale moves.
+            switch (root.owner) {
+                .window => |w| w.scale = @as(f32, @floatFromInt(wp & 0xFFFF)) / 96,
+                .dialog => {},
+            }
+            return 0;
+        },
+        widgets.msg_popup_closed => {
+            if (root.content()) |node| widgets.popupClosed(node, wp);
+            return 0;
+        },
+        else => return widgets.forward(hwnd, msg, wp, lp),
+    }
+    return c.DefWindowProcW(hwnd, msg, wp, lp);
 }
-pub fn setPalette(palette: model.Palette) void {
-    _ = palette;
+
+pub fn showDialog(dialog: *extra.Dialog) void {
+    const app = dialog.app orelse return;
+    if (!app.backend_ctx.running) return;
+    if (dialog.native) |existing| {
+        _ = c.SetForegroundWindow(existing);
+        return;
+    }
+    const env = app.backend_ctx.ready(app) catch return;
+    const owner = c.GetActiveWindow();
+    const frame = c.ws_popup | c.ws_caption | c.ws_sysmenu | c.ws_thickframe | c.ws_clip_children;
+    const root = app.gpa.create(Root) catch return;
+    root.* = .{ .env = env, .owner = .{ .dialog = dialog } };
+    const title = widgets.wide(app.gpa, dialog.title);
+    defer widgets.freeWide(app.gpa, title);
+    const hwnd = c.CreateWindowExW(c.ex_control_parent, root_class, title.ptr, frame, env.px(240), env.px(240), env.px(240), env.px(120), owner, null, c.GetModuleHandleW(null), root) orelse {
+        app.gpa.destroy(root);
+        return;
+    };
+    dialog.native = hwnd;
+    if (dialog.content) |content| {
+        const p = widgets.realize(env, hwnd, content);
+        const margin = 2 * env.px(window_margin + @as(i32, widgets.marginOf(content)));
+        const want = widgets.measure(env, p.hwnd, 0);
+        var rect: c.Rect = .{ .right = @max(env.px(200), want.cx + margin), .bottom = want.cy + margin };
+        _ = c.AdjustWindowRectEx(&rect, frame, 0, c.ex_control_parent);
+        const no_move = 0x2 | 0x4;
+        _ = c.SetWindowPos(hwnd, null, 0, 0, rect.width(), rect.height(), no_move);
+        layoutRoot(hwnd, content, env);
+    }
+    if (dialog.modal) enableWindows(app, false);
+    _ = c.ShowWindow(hwnd, 5);
 }
-pub fn messageBox(kind_tag: kind.MessageKind, text: []const u8) kind.DialogButton {
-    _ = kind_tag;
-    _ = text;
-    return .ok;
+
+pub fn hideDialog(dialog: *extra.Dialog) void {
+    const handle = dialog.native orelse return;
+    const app = dialog.app orelse return;
+    // Before the dialog goes, or Windows activates another application.
+    if (dialog.modal) {
+        const still_blocked = for (app.dialogs.items) |other| {
+            if (other != dialog and other.modal and other.native != null) break true;
+        } else false;
+        if (!still_blocked) enableWindows(app, true);
+    }
+    _ = c.DestroyWindow(handle);
 }
-pub fn inputText(prompt: []const u8) ?[]const u8 {
-    _ = prompt;
-    return null;
+
+fn enableWindows(app: *App, enabled: bool) void {
+    for (app.windows.items) |win| if (win.native) |handle| {
+        _ = c.EnableWindow(handle, @intFromBool(enabled));
+    };
 }
-pub fn fileDialog(mode: kind.FileDialogMode) ?[:0]const u8 {
-    _ = mode;
-    return null;
+
+/// Shown before `run`, when there may be no `App` to ask for fonts.
+pub fn showSplash(splash: *extra.SplashScreen) void {
+    if (splash.native != null) return;
+    const gpa = std.heap.page_allocator;
+    const picture = blk: {
+        if (splash.image_path.len == 0) break :blk null;
+        const path = widgets.wide(gpa, splash.image_path);
+        defer widgets.freeWide(gpa, path);
+        const from_file = 0x10;
+        break :blk c.LoadImageW(null, path.ptr, 0, 0, 0, from_file);
+    };
+    const text = widgets.wide(gpa, splash.message);
+    defer widgets.freeWide(gpa, text);
+    const bitmap_or_centered: u32 = if (picture != null) 0xE else 0x1 | 0x200;
+    const x = @divTrunc(c.GetSystemMetrics(0) - 360, 2);
+    const y = @divTrunc(c.GetSystemMetrics(1) - 160, 2);
+    const hwnd = c.CreateWindowExW(c.ex_tool_window | c.ex_topmost, L("STATIC"), text.ptr, c.ws_popup | c.ws_border | bitmap_or_centered, x, y, 360, 160, null, null, null, null) orelse return;
+    const set_image = 0x172;
+    if (picture) |image| _ = c.SendMessageW(hwnd, set_image, 0, @bitCast(@intFromPtr(image)));
+    _ = c.ShowWindow(hwnd, 5);
+    _ = c.UpdateWindow(hwnd);
+    splash.native = hwnd;
 }
+
+pub fn hideSplash(splash: *extra.SplashScreen) void {
+    if (splash.native) |handle| _ = c.DestroyWindow(handle);
+    splash.native = null;
+}
+
+pub fn setPalette(app: *App, palette: model.Palette) void {
+    const env = app.backend_ctx.ready(app) catch return;
+    env.palette = palette;
+    if (env.background) |old| _ = c.DeleteObject(old);
+    env.background = c.CreateSolidBrush(env.windowColor());
+    const with_children = 0x1 | 0x4 | 0x80;
+    for (app.windows.items) |win| if (win.native) |handle| {
+        _ = RedrawWindow(handle, null, null, with_children);
+    };
+}
+extern "user32" fn RedrawWindow(c.Hwnd, ?*const c.Rect, ?*anyopaque, u32) callconv(.winapi) c.Bool;
 
 pub const Context = struct {
     gpa: std.mem.Allocator,
+    /// Made on first use, because it points back at the `App`.
+    env: ?*widgets.Env = null,
+    running: bool = false,
 
     pub fn init(gpa: std.mem.Allocator, app_id: [:0]const u8) !Context {
         _ = app_id;
-        ensureClass();
+        // Has no effect if the application's manifest already chose.
+        const per_monitor_v2 = -4;
+        _ = c.SetProcessDpiAwarenessContext(per_monitor_v2);
+        widgets.registerClasses();
+        _ = c.RegisterClassW(&.{
+            .proc = &rootProc,
+            .window_extra = @sizeOf(usize),
+            .instance = c.GetModuleHandleW(null),
+            .cursor = c.LoadCursorW(null, @ptrFromInt(32512)),
+            .name = root_class,
+        });
         return .{ .gpa = gpa };
     }
 
     pub fn deinit(self: *Context) void {
-        _ = self;
+        const env = self.env orelse return;
+        for ([_]?c.Gdi{ env.font, env.bold, env.title, env.lcd, env.background }) |object| {
+            if (object) |handle| _ = c.DeleteObject(handle);
+        }
+        self.gpa.destroy(env);
+    }
+
+    fn ready(self: *Context, app: *App) !*widgets.Env {
+        if (self.env) |env| return env;
+        const env = try self.gpa.create(widgets.Env);
+        env.* = .{ .gpa = self.gpa, .app = app, .dpi = @max(96, c.GetDpiForSystem()) };
+        var metrics: c.NonClientMetrics = undefined;
+        metrics.size = @sizeOf(c.NonClientMetrics);
+        const get_metrics = 0x29;
+        var font: c.LogFont = .{ .height = -env.px(12) };
+        if (c.SystemParametersInfoForDpi(get_metrics, metrics.size, &metrics, 0, env.dpi) != 0) font = metrics.message_font;
+        env.font = c.CreateFontIndirectW(&font);
+        font.weight = 700;
+        env.bold = c.CreateFontIndirectW(&font);
+        font.height = @divTrunc(font.height * 13, 10);
+        env.title = c.CreateFontIndirectW(&font);
+        font.height = -env.px(24);
+        const fixed_modern = 0x1 | 0x30;
+        font.pitch = fixed_modern;
+        font.face = @splat(0);
+        @memcpy(font.face[0..8], L("Consolas"));
+        env.lcd = c.CreateFontIndirectW(&font);
+        env.background = c.CreateSolidBrush(env.windowColor());
+        self.env = env;
+        return env;
     }
 
     pub fn run(self: *Context, windows: []const *Window) !void {
-        _ = self;
-        ensureClass();
-        const class_name = [_:0]u16{ 'z', 'i', 'g', 'u', 'i' };
-        for (windows) |win| {
-            if (!win.visible) continue;
-            var title_buf: [256]u16 = undefined;
-            const title = utf16(win.options.title, &title_buf);
-            var style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
-            if (!win.options.resizable) style &= ~@as(u32, 0x00040000); // WS_THICKFRAME
-            const hwnd = CreateWindowExW(0, &class_name, title.ptr, style, 200, 200, @intCast(win.options.size.width), @intCast(win.options.size.height), null, null, GetModuleHandleW(null), null);
-            if (hwnd == null) return error.Win32CreateFailed;
-            _ = SetWindowLongPtrW(hwnd, GWLP_USERDATA, @intCast(@intFromPtr(win)));
-            var y: i32 = 12;
-            if (win.content) |root| realize(hwnd, root, &y);
-            _ = ShowWindow(hwnd, SW_SHOW);
-            _ = UpdateWindow(hwnd);
-            win.native = hwnd;
-            win.scale = 1;
-            windows_open += 1;
-        }
-        var msg: MSG = .{};
-        while (GetMessageW(&msg, null, 0, 0) > 0) {
-            _ = TranslateMessage(&msg);
-            _ = DispatchMessageW(&msg);
-        }
+        if (windows.len == 0) return;
+        const app = windows[0].app;
+        self.running = true;
+        defer self.running = false;
+        for (windows) |win| if (win.visible) try self.present(win);
+        for (app.dialogs.items) |dialog| if (dialog.open_flag) showDialog(dialog);
+        input.loop(null);
+        // Destroying a window clears the handles of every widget in it.
+        for (app.dialogs.items) |dialog| if (dialog.native) |handle| {
+            _ = c.DestroyWindow(handle);
+        };
+        for (app.windows.items) |win| if (win.native) |handle| {
+            _ = c.DestroyWindow(handle);
+        };
     }
 
     pub fn quit(self: *Context) void {
         _ = self;
-        PostQuitMessage(0);
+        c.PostQuitMessage(0);
+    }
+
+    fn present(self: *Context, win: *Window) !void {
+        if (win.native) |existing| {
+            _ = c.ShowWindow(existing, 5);
+            _ = c.SetForegroundWindow(existing);
+            return;
+        }
+        const env = try self.ready(win.app);
+        const options = win.options;
+        var style = c.ws_caption | c.ws_sysmenu | c.ws_clip_children;
+        if (options.resizable) style |= c.ws_thickframe;
+        if (options.minimizable) style |= c.ws_minimize_box;
+        if (options.maximizable and options.resizable) style |= c.ws_maximize_box;
+        var rect: c.Rect = .{ .right = env.px(@intCast(options.size.width)), .bottom = env.px(@intCast(options.size.height)) };
+        _ = c.AdjustWindowRectEx(&rect, style, 0, c.ex_control_parent);
+        const title = widgets.wide(self.gpa, options.title);
+        defer widgets.freeWide(self.gpa, title);
+        const root = try self.gpa.create(Root);
+        root.* = .{ .env = env, .owner = .{ .window = win } };
+        const use_default: i32 = std.math.minInt(i32);
+        const ex_style = c.ex_control_parent | if (options.stay_on_top) c.ex_topmost else 0;
+        const hwnd = c.CreateWindowExW(ex_style, root_class, title.ptr, style, use_default, use_default, rect.width(), rect.height(), null, null, c.GetModuleHandleW(null), root) orelse {
+            self.gpa.destroy(root);
+            return error.Win32CreateFailed;
+        };
+        win.native = hwnd;
+        win.scale = @as(f32, @floatFromInt(@max(96, c.GetDpiForWindow(hwnd)))) / 96;
+        const icon = if (win.icon.len > 0) win.icon else options.icon;
+        if (icon.len > 0) setWindowIcon(win, icon);
+        setWindowContent(win, null);
+        _ = c.ShowWindow(hwnd, 5);
+        _ = c.UpdateWindow(hwnd);
     }
 };

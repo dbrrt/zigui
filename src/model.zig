@@ -1,6 +1,25 @@
 const std = @import("std");
 const event = @import("event.zig");
 
+/// A widget that redraws when the model it reads changes. The `Window`
+/// factories register one per view, so model edits reach the screen without
+/// the caller wiring anything up.
+pub const View = struct {
+    ctx: *anyopaque,
+    refresh: *const fn (ctx: *anyopaque) void,
+};
+
+fn addViewTo(views: *[]const View, arena: ?std.mem.Allocator, view: View) !void {
+    const next = try (arena orelse return error.NoAllocator).alloc(View, views.len + 1);
+    @memcpy(next[0..views.len], views.*);
+    next[views.len] = view;
+    views.* = next;
+}
+
+fn refreshViews(views: []const View) void {
+    for (views) |view| view.refresh(view.ctx);
+}
+
 /// A list of strings a view can read. Qt: `QStringListModel`.
 pub const StringListModel = struct {
     rows: []const [:0]const u8 = &.{},
@@ -8,6 +27,16 @@ pub const StringListModel = struct {
     on_change: ?*const fn (ctx: ?*anyopaque) void = null,
     ctx: ?*anyopaque = null,
     arena: ?std.mem.Allocator = null,
+    views: []const View = &.{},
+
+    pub fn addView(self: *StringListModel, view: View) !void {
+        try addViewTo(&self.views, self.arena, view);
+    }
+
+    fn changed(self: *StringListModel) void {
+        refreshViews(self.views);
+        if (self.on_change) |handler| handler(self.ctx);
+    }
 
     pub fn rowCount(self: *const StringListModel) usize {
         return self.rows.len;
@@ -26,13 +55,13 @@ pub const StringListModel = struct {
     pub fn setRows(self: *StringListModel, rows: []const [:0]const u8) !void {
         const arena = self.arena orelse return error.NoAllocator;
         self.rows = try arena.dupe([:0]const u8, rows);
-        if (self.on_change) |handler| handler(self.ctx);
+        self.changed();
     }
 
     pub fn setIcons(self: *StringListModel, icons: []const [:0]const u8) !void {
         const arena = self.arena orelse return error.NoAllocator;
         self.icons = try arena.dupe([:0]const u8, icons);
-        if (self.on_change) |handler| handler(self.ctx);
+        self.changed();
     }
 };
 
@@ -74,6 +103,24 @@ pub const UndoStack = struct {
     arena: ?std.mem.Allocator = null,
     on_change: ?*const fn (ctx: ?*anyopaque) void = null,
     ctx: ?*anyopaque = null,
+    views: []const View = &.{},
+
+    pub fn addView(self: *UndoStack, view: View) !void {
+        try addViewTo(&self.views, self.arena, view);
+    }
+
+    fn changed(self: *UndoStack) void {
+        refreshViews(self.views);
+        if (self.on_change) |handler| handler(self.ctx);
+    }
+
+    /// Undoes or redoes until `index` commands are applied, which is what
+    /// clicking a row of an `UndoView` does.
+    pub fn moveTo(self: *UndoStack, index: usize) void {
+        const target = @min(index, self.commands.len);
+        while (self.index > target) self.undo();
+        while (self.index < target) self.redo();
+    }
 
     pub fn count(self: *const UndoStack) usize {
         return self.commands.len;
@@ -92,19 +139,19 @@ pub const UndoStack = struct {
         next[kept.len] = text;
         self.commands = next;
         self.index = next.len;
-        if (self.on_change) |handler| handler(self.ctx);
+        self.changed();
     }
 
     pub fn undo(self: *UndoStack) void {
         if (self.index == 0) return;
         self.index -= 1;
-        if (self.on_change) |handler| handler(self.ctx);
+        self.changed();
     }
 
     pub fn redo(self: *UndoStack) void {
         if (self.index >= self.commands.len) return;
         self.index += 1;
-        if (self.on_change) |handler| handler(self.ctx);
+        self.changed();
     }
 };
 
@@ -130,8 +177,11 @@ pub const Action = struct {
 
     pub fn trigger(self: *Action) void {
         if (!self.enabled) return;
+        if (self.checkable) {
+            const exclusive = if (self.group) |group| group.exclusive else false;
+            self.checked = exclusive or !self.checked;
+        }
         if (self.group) |group| group.notifyTriggered(self);
-        if (self.checkable) self.checked = true;
         if (self.on_trigger) |handler| handler(self.ctx);
     }
 };

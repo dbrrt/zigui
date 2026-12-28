@@ -93,6 +93,8 @@ pub fn build(b: *std.Build) void {
     for (examples) |example| {
         const exe = b.addExecutable(.{
             .name = b.fmt("zigui-{s}", .{example.name}),
+            // Read for Windows targets only.
+            .win32_manifest = b.path("examples/windows.manifest"),
             .root_module = b.createModule(.{
                 .root_source_file = b.path(b.fmt("examples/{s}.zig", .{example.name})),
                 .target = target,
@@ -115,6 +117,37 @@ pub fn build(b: *std.Build) void {
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
+
+    // These drive real native widgets. They need a display, so they are not
+    // part of `test`.
+    nativeTests(b, mod, backend, .gtk4);
+    nativeTests(b, mod, backend, .win32);
+    nativeTests(b, mod, backend, .cocoa);
+}
+
+fn nativeTests(b: *std.Build, mod: *std.Build.Module, backend: Backend, wanted: Backend) void {
+    const name = @tagName(wanted);
+    const step = b.step(b.fmt("test-{s}", .{name}), b.fmt("Run the {s} peer tests (needs a display)", .{name}));
+    if (backend != wanted) {
+        step.dependOn(&b.addFail(b.fmt("test-{s} needs -Dbackend={s}", .{ name, name })).step);
+        return;
+    }
+    const exe = b.addExecutable(.{
+        .name = b.fmt("zigui-test-{s}", .{name}),
+        .root_module = b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/{s}.zig", .{name})),
+            .target = mod.resolved_target,
+            .optimize = mod.optimize,
+            .imports = &.{.{ .name = "zigui", .module = mod }},
+        }),
+        .win32_manifest = b.path("examples/windows.manifest"),
+    });
+    if (mod.import_table.get("objc")) |objc| exe.root_module.addImport("objc", objc);
+    const run = b.addRunArtifact(exe);
+    run.has_side_effects = true;
+    step.dependOn(&run.step);
+    // Built without running, for a machine of the other kind.
+    b.step(b.fmt("build-test-{s}", .{name}), b.fmt("Build the {s} peer tests", .{name})).dependOn(&b.addInstallArtifact(exe, .{}).step);
 }
 
 fn hostBackend(target: std.Build.ResolvedTarget) Backend {
@@ -130,7 +163,7 @@ fn linkBackend(mod: *std.Build.Module, backend: Backend) void {
     switch (backend) {
         .gtk4 => {
             mod.link_libc = true;
-            for ([_][]const u8{ "gtk-4", "gobject-2.0", "gio-2.0", "glib-2.0", "cairo" }) |lib| {
+            for ([_][]const u8{ "gtk-4", "gobject-2.0", "gio-2.0", "glib-2.0", "cairo", "pango-1.0" }) |lib| {
                 const path = findSharedLibrary(mod.owner, lib) orelse {
                     std.log.err(
                         "gtk4 backend: no lib{s}.so found. Install the GTK4 runtime " ++
@@ -144,15 +177,20 @@ fn linkBackend(mod: *std.Build.Module, backend: Backend) void {
         },
         .cocoa => {
             mod.link_libc = true;
+            mod.addImport("objc", mod.owner.createModule(.{
+                .root_source_file = mod.owner.path("src/backend/cocoa/objc.zig"),
+                .target = mod.resolved_target,
+                .optimize = mod.optimize,
+            }));
             mod.linkSystemLibrary("objc", .{});
             mod.linkFramework("AppKit", .{});
             mod.linkFramework("Foundation", .{});
         },
         .win32 => {
             mod.link_libc = true;
-            mod.linkSystemLibrary("user32", .{});
-            mod.linkSystemLibrary("gdi32", .{});
-            mod.linkSystemLibrary("kernel32", .{});
+            for ([_][]const u8{ "user32", "gdi32", "kernel32", "comctl32", "comdlg32", "shell32", "ole32" }) |lib| {
+                mod.linkSystemLibrary(lib, .{});
+            }
         },
         else => {},
     }

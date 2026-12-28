@@ -1,6 +1,6 @@
 # zigui waves
 
-This file is the plan for 150 waves. Waves `001` through `150` landed. The tree ships the Qt Widgets and Qt Quick Controls listed in the coverage table, with headless tests, a GTK4 peer, a Cocoa backend, and a Win32 backend.
+This file is the plan for 150 waves. Waves `001` through `150` landed. The tree ships the Qt Widgets and Qt Quick Controls listed in the coverage table, with headless tests and peers on GTK4, Win32, and Cocoa. Win32 is tested in Wine and Cocoa against GNUstep, not yet on Windows or macOS. [`docs/qt-parity.md`](docs/qt-parity.md#native-limits) lists what a native backend leaves out.
 
 Do not restore `specs/`, `.specify/`, or a Spec Kit tree. Tests stay in Zig sources. A wave lands with `zig build test`. Each new widget follows the state and event convention in `README.md` and `src/widget.zig`. Headless is the test backend. GTK4, Cocoa, and Win32 realize the same tree.
 
@@ -14,8 +14,8 @@ Parity means a caller can build the same screen with a zigui widget, layout, dia
 - `Label`, `Button`, `TextInput`, `TextArea`, `Checkbox`, `RadioGroup`, `Dropdown`, `Slider`, `DatePicker`, `TimePicker`, `DateTimePicker`.
 - `Box` (horizontal and vertical) and two-column `Form`. Both can append and remove children after realization.
 - Enable/disable, validation styling, tooltips, focus, tab order, window close, key events, and pointer events.
-- Headless realization, simulation helpers (`click`, `typeText`, `toggle`, `select`, `slide`, `pick`), and GTK4 peers for that set.
-- Win32 and Cocoa modules that return `error.BackendNotImplemented`.
+- Headless realization, simulation helpers (`click`, `typeText`, `toggle`, `select`, `slide`, `pick`), and GTK4 peers for that set, with native tests in `tests/`.
+- Win32 and Cocoa peers for the same set.
 - Waves `001` through `150` are done.
 - [`docs/qt-parity.md`](docs/qt-parity.md) maps every coverage row to a zigui type.
 
@@ -24,8 +24,8 @@ Parity means a caller can build the same screen with a zigui widget, layout, dia
 - Name the Qt Widgets class, the Qt Quick Controls type, or both.
 - Keep the public API small. Export a new type from `src/zigui.zig` only when a caller needs it.
 - Follow the state and event convention: Zig fields are the source of truth, `setX` stays quiet, `notifyX` drops an equal value, simulation helpers go through `notifyX`.
-- Cover `setX` and `notifyX` with headless tests. Realize the same widget on GTK4.
-- Leave Win32 and Cocoa as stubs. Do not add a half peer.
+- Cover `setX` and `notifyX` with headless tests. Realize the same widget on GTK4, Win32, and Cocoa, with a case in `tests/` for each.
+- A native backend that cannot do something says so in `docs/qt-parity.md`. Do not add a half peer.
 - Do not leak backend types through the public API.
 - Docs for a wave name what the caller constructs and what the widget reads back.
 
