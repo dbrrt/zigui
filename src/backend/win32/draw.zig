@@ -119,7 +119,7 @@ pub fn panel(p: *Peer, dc: c.Hdc) void {
     }
     const node = p.node orelse return;
     if (p.layout == .split) {
-        const a = p.kids.items[0].hwnd;
+        const a = p.kids.items[0].handle;
         var first = [2]c.Point{ .{}, .{} };
         var bounds: c.Rect = .{};
         _ = c.GetWindowRect(a, &bounds);
@@ -139,9 +139,9 @@ pub fn panel(p: *Peer, dc: c.Hdc) void {
 /// what is drawn around it, so the container it sits in paints the outline.
 fn focusFrame(p: *Peer, g: Painter) void {
     for (p.kids.items) |kid| {
-        if (g.env.framed != kid.hwnd) continue;
+        if (g.env.framed != kid.handle) continue;
         var rect: c.Rect = .{};
-        _ = c.GetWindowRect(kid.hwnd, &rect);
+        _ = c.GetWindowRect(kid.handle, &rect);
         _ = c.MapWindowPoints(null, p.hwnd, @ptrCast(&rect), 2);
         const by = 2;
         for (0..2) |i| {

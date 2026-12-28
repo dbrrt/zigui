@@ -9,7 +9,7 @@ pub const Proc = *const fn (Hwnd, u32, usize, isize) callconv(.winapi) isize;
 pub const SubclassProc = *const fn (Hwnd, u32, usize, isize, usize, usize) callconv(.winapi) isize;
 
 pub const Point = extern struct { x: i32 = 0, y: i32 = 0 };
-pub const Size = extern struct { cx: i32 = 0, cy: i32 = 0 };
+pub const Size = @import("../layout.zig").Size;
 pub const Rect = extern struct {
     left: i32 = 0,
     top: i32 = 0,

@@ -7,6 +7,8 @@
 
 const std = @import("std");
 const c = @import("c.zig");
+const widgets = @This();
+const layouts = @import("../layout.zig");
 const draw = @import("draw.zig");
 const input = @import("input.zig");
 const widget = @import("../../widget.zig");
@@ -56,20 +58,27 @@ pub fn rgb(color: model.Color) u32 {
     return @as(u32, color.r) | @as(u32, color.g) << 8 | @as(u32, color.b) << 16;
 }
 
-pub const Kid = struct {
-    hwnd: Hwnd,
-    margin: i32 = 0,
-    row: u16 = 0,
-    column: u16 = 0,
-    row_span: u16 = 1,
-    column_span: u16 = 1,
-};
+const Kid = layouts.Kid(Hwnd);
+const flow = layouts.Layout(Peer);
+pub const measure = flow.measure;
+pub const arrange = flow.arrange;
+const splitSideways = flow.splitSideways;
 
 pub const Peer = struct {
-    env: *Env,
+    pub const Env = widgets.Env;
+    pub const Handle = Hwnd;
+    // What `layout.zig` needs to know about windows.
+    pub const own = ownPeer;
+    pub const shown = widgets.shown;
+    pub const place = widgets.place;
+    pub const measureControl = widgets.measureControl;
+    pub const measurePart = widgets.measurePart;
+    pub const arrangeScroll = widgets.arrangeScroll;
+
+    env: *widgets.Env,
     hwnd: Hwnd,
     node: ?Widget = null,
-    layout: enum { none, vertical, horizontal, grid, stack, split, scroll, mdi } = .none,
+    layout: layouts.Kind = .none,
     kids: std.ArrayList(Kid) = .empty,
     spacing: i32 = 0,
     column_spacing: i32 = 0,
@@ -269,7 +278,7 @@ fn addKid(p: *Peer, kid: Kid) void {
 
 fn addChild(p: *Peer, node: Widget) *Peer {
     const child = realize(p.env, p.hwnd, node);
-    addKid(p, .{ .hwnd = child.hwnd, .margin = p.env.px(marginOf(node)) });
+    addKid(p, .{ .handle = child.hwnd, .margin = p.env.px(marginOf(node)) });
     return child;
 }
 
@@ -395,7 +404,7 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
                 const radio = part(p, L("BUTTON"), bs_auto_radio | first, 0);
                 setText(p, radio, item);
                 w.option_natives[i] = radio;
-                addKid(p, .{ .hwnd = radio });
+                addKid(p, .{ .handle = radio });
                 if (w.selected == i) _ = send(radio, 0xF1, 1, 0);
             }
             return p;
@@ -443,11 +452,11 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             const p = panel(env, parent, node);
             p.layout = .horizontal;
             const field = part(p, L("EDIT"), c.ws_tabstop | es_auto_hscroll, c.ex_client_edge);
-            addKid(p, .{ .hwnd = field });
+            addKid(p, .{ .handle = field });
             const arrows = part(p, L("msctls_updown32"), 0, 0);
             _ = send(arrows, 0x46F, 0, 100);
             _ = send(arrows, 0x471, 0, 50);
-            addKid(p, .{ .hwnd = arrows });
+            addKid(p, .{ .handle = arrows });
             p.inner = field;
             showSpin(p);
             return p;
@@ -609,7 +618,7 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             p.layout = .vertical;
             p.spacing = env.px(2);
             for (w.pages, 0..) |child, i| {
-                addKid(p, .{ .hwnd = partButton(p, p.hwnd, if (i < w.titles.len) w.titles[i] else "", @intCast(i)) });
+                addKid(p, .{ .handle = partButton(p, p.hwnd, if (i < w.titles.len) w.titles[i] else "", @intCast(i)) });
                 _ = addChild(p, child);
             }
             showToolBox(p, w);
@@ -645,7 +654,7 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
                 const title = part(p, L("STATIC"), ss_noprefix, 0);
                 if (env.title) |font| _ = send(title, c.wm_setfont, @intFromPtr(font), 0);
                 setText(p, title, w.title);
-                addKid(p, .{ .hwnd = title });
+                addKid(p, .{ .handle = title });
             }
             if (w.header) |child| _ = addChild(p, child);
             if (w.content) |child| addChild(p, child).fill = true;
@@ -660,11 +669,11 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             const row = panel(env, p.hwnd, null);
             row.layout = .horizontal;
             row.spacing = env.px(8);
-            addKid(row, .{ .hwnd = stretch(env, row.hwnd) });
+            addKid(row, .{ .handle = stretch(env, row.hwnd) });
             for ([_][]const u8{ "&Back", "&Next", "&Finish" }, 0..) |caption, i| {
-                addKid(row, .{ .hwnd = partButton(p, row.hwnd, caption, @intCast(i)) });
+                addKid(row, .{ .handle = partButton(p, row.hwnd, caption, @intCast(i)) });
             }
-            addKid(p, .{ .hwnd = row.hwnd });
+            addKid(p, .{ .handle = row.hwnd });
             showWizard(p, w);
             return p;
         },
@@ -672,9 +681,9 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             const p = panel(env, parent, node);
             p.layout = .horizontal;
             p.spacing = env.px(8);
-            addKid(p, .{ .hwnd = stretch(env, p.hwnd) });
+            addKid(p, .{ .handle = stretch(env, p.hwnd) });
             for ([_][]const u8{ "&OK", "&Cancel", "&Apply" }, [_]bool{ w.ok, w.cancel, w.apply }, 0..) |caption, wanted, i| {
-                if (wanted) addKid(p, .{ .hwnd = partButton(p, p.hwnd, caption, @intCast(i)) });
+                if (wanted) addKid(p, .{ .handle = partButton(p, p.hwnd, caption, @intCast(i)) });
             }
             return p;
         },
@@ -690,7 +699,7 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             p.spacing = env.px(4);
             for (w.children) |child| _ = addChild(p, child);
             p.inner = partButton(p, p.hwnd, ">>", 0);
-            addKid(p, .{ .hwnd = p.inner.? });
+            addKid(p, .{ .handle = p.inner.? });
             showToolBar(p, w);
             return p;
         },
@@ -747,7 +756,7 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             middle.layout = .horizontal;
             middle.spacing = p.spacing;
             middle.fill = true;
-            addKid(p, .{ .hwnd = middle.hwnd });
+            addKid(p, .{ .handle = middle.hwnd });
             p.inner = middle.hwnd;
             if (w.status) |bar| _ = addChild(p, .{ .status_bar = bar });
             showDocks(p, w);
@@ -806,7 +815,7 @@ fn combo(env: *Env, parent: Hwnd, node: Widget, items: []const [:0]const u8, sel
 
 fn dateField(p: *Peer, style: u32, width: i32) Hwnd {
     const field = part(p, L("SysDateTimePick32"), c.ws_tabstop | style, 0);
-    addKid(p, .{ .hwnd = field });
+    addKid(p, .{ .handle = field });
     // Every kid without a peer of its own is measured from its text, except
     // these, which are asked for by width.
     _ = c.SetWindowPos(field, null, 0, 0, p.env.px(width), fieldHeight(p.env), 0x16);
@@ -892,75 +901,6 @@ fn ownPeer(hwnd: Hwnd) ?*Peer {
     return if (p.hwnd == hwnd) p else null;
 }
 
-fn growsX(hwnd: Hwnd) bool {
-    const p = ownPeer(hwnd) orelse return false;
-    if (p.grow_x) return true;
-    if (p.layout == .scroll or p.layout == .mdi) return false;
-    for (p.kids.items) |kid| if (shown(kid.hwnd) and growsX(kid.hwnd)) return true;
-    return false;
-}
-
-fn growsY(hwnd: Hwnd) bool {
-    const p = ownPeer(hwnd) orelse return false;
-    if (p.grow_y) return true;
-    // These scroll instead of passing on what their content asks for.
-    if (p.layout == .scroll or p.layout == .mdi) return false;
-    for (p.kids.items) |kid| if (shown(kid.hwnd) and growsY(kid.hwnd)) return true;
-    return false;
-}
-
-/// Size `hwnd` wants when it is `width` wide (0: as wide as it likes).
-pub fn measure(env: *Env, hwnd: Hwnd, width: i32) c.Size {
-    const p = ownPeer(hwnd) orelse return measurePart(env, hwnd);
-    if (p.layout == .none) return measureControl(p, width);
-    const pad = 2 * p.padding;
-    const inner = if (width > 0) @max(1, width - pad) else 0;
-    var size: c.Size = .{};
-    switch (p.layout) {
-        .none => unreachable,
-        .vertical, .horizontal => {
-            const vertical = p.layout == .vertical;
-            var count: i32 = 0;
-            for (p.kids.items) |kid| {
-                if (!shown(kid.hwnd)) continue;
-                const m = 2 * kid.margin;
-                const want = measure(env, kid.hwnd, if (vertical and inner > 0) inner - m else 0);
-                if (vertical) {
-                    size.cx = @max(size.cx, want.cx + m);
-                    size.cy += want.cy + m;
-                } else {
-                    size.cx += want.cx + m;
-                    size.cy = @max(size.cy, want.cy + m);
-                }
-                count += 1;
-            }
-            const gaps = @max(0, count - 1) * p.spacing;
-            if (vertical) size.cy += gaps else size.cx += gaps;
-        },
-        .stack => for (p.kids.items) |kid| {
-            const want = measure(env, kid.hwnd, inner);
-            size = .{ .cx = @max(size.cx, want.cx + 2 * kid.margin), .cy = @max(size.cy, want.cy + 2 * kid.margin) };
-        },
-        .grid => {
-            var tracks: Tracks = .{};
-            tracks.measure(p);
-            size = .{ .cx = tracks.columns.total(p.column_spacing), .cy = tracks.rows.total(p.spacing) };
-        },
-        .split => {
-            const a = measure(env, p.kids.items[0].hwnd, 0);
-            const b = measure(env, p.kids.items[1].hwnd, 0);
-            const gap = env.px(split_gap);
-            size = if (splitSideways(p)) .{ .cx = a.cx + b.cx + gap, .cy = @max(a.cy, b.cy) } else .{ .cx = @max(a.cx, b.cx), .cy = a.cy + b.cy + gap };
-        },
-        .scroll => size = .{ .cx = env.px(120), .cy = env.px(80) },
-        .mdi => size = p.natural,
-    }
-    size.cx += pad;
-    size.cy += pad + p.top;
-    if (p.top > 0) size.cx = @max(size.cx, env.px(80));
-    return size;
-}
-
 fn measureControl(p: *Peer, width: i32) c.Size {
     if (p.natural.cx != 0 or p.natural.cy != 0) return p.natural;
     const env = p.env;
@@ -1019,79 +959,6 @@ fn sameName(name: []const u16, ascii: []const u8) bool {
     return true;
 }
 
-const max_tracks = 64;
-
-/// Rows or columns of a grid.
-const Track = struct {
-    sizes: [max_tracks]i32 = @splat(0),
-    grow: [max_tracks]bool = @splat(false),
-    count: usize = 0,
-
-    fn total(t: *const Track, gap: i32) i32 {
-        var sum: i32 = 0;
-        for (t.sizes[0..t.count]) |size| sum += size;
-        return sum + gap * @as(i32, @intCast(t.count -| 1));
-    }
-
-    /// Hands `extra_space` to the tracks that grow.
-    fn stretchTo(t: *Track, length: i32, gap: i32) void {
-        var growing: i32 = 0;
-        for (t.grow[0..t.count]) |g| growing += @intFromBool(g);
-        const spare = length - t.total(gap);
-        if (growing == 0 or spare <= 0) return;
-        for (t.sizes[0..t.count], t.grow[0..t.count]) |*size, g| {
-            if (g) size.* += @divTrunc(spare, growing);
-        }
-    }
-
-    fn offset(t: *const Track, index: usize, gap: i32) i32 {
-        var at: i32 = 0;
-        for (t.sizes[0..@min(index, t.count)]) |size| at += size + gap;
-        return at;
-    }
-
-    fn span(t: *const Track, index: usize, count: usize, gap: i32) i32 {
-        var sum: i32 = 0;
-        const end = @min(index + count, t.count);
-        for (t.sizes[@min(index, end)..end]) |size| sum += size;
-        return sum + gap * @as(i32, @intCast((end - @min(index, end)) -| 1));
-    }
-};
-
-const Tracks = struct {
-    rows: Track = .{},
-    columns: Track = .{},
-
-    fn measure(t: *Tracks, p: *Peer) void {
-        for (p.kids.items) |kid| {
-            if (kid.row >= max_tracks or kid.column >= max_tracks) continue;
-            t.rows.count = @max(t.rows.count, @min(max_tracks, kid.row + kid.row_span));
-            t.columns.count = @max(t.columns.count, @min(max_tracks, kid.column + kid.column_span));
-            const want = widgetsMeasure(p.env, kid.hwnd, 0);
-            const m = 2 * kid.margin;
-            if (kid.column_span == 1) {
-                t.columns.sizes[kid.column] = @max(t.columns.sizes[kid.column], want.cx + m);
-                if (growsX(kid.hwnd)) t.columns.grow[kid.column] = true;
-            }
-            if (kid.row_span == 1) {
-                t.rows.sizes[kid.row] = @max(t.rows.sizes[kid.row], want.cy + m);
-                if (growsY(kid.hwnd)) t.rows.grow[kid.row] = true;
-            }
-        }
-        // The field column of a form takes the width.
-        if (p.node) |node| if (node == .form and t.columns.count > 1) {
-            t.columns.grow[1] = true;
-        };
-    }
-};
-const widgetsMeasure = measure;
-
-const split_gap = 5;
-
-fn splitSideways(p: *Peer) bool {
-    return p.node.?.splitter.orientation == .horizontal;
-}
-
 /// Moves `hwnd` and lays out what is inside it.
 pub fn place(hwnd: Hwnd, x: i32, y: i32, width: i32, height: i32) void {
     const no_zorder_no_activate = 0x4 | 0x10;
@@ -1099,109 +966,6 @@ pub fn place(hwnd: Hwnd, x: i32, y: i32, width: i32, height: i32) void {
     const tall = if (ownPeer(hwnd)) |p| if (p.node) |n| n == .dropdown or n == .font_combo else false else false;
     _ = c.SetWindowPos(hwnd, null, x, y, @max(0, width), @max(0, if (tall) height + 200 else height), no_zorder_no_activate);
     if (ownPeer(hwnd)) |p| arrange(p, width, height);
-}
-
-pub fn arrange(p: *Peer, width: i32, height: i32) void {
-    const env = p.env;
-    const left = p.padding;
-    const top = p.padding + p.top;
-    const w = @max(0, width - 2 * p.padding);
-    const h = @max(0, height - 2 * p.padding - p.top);
-    switch (p.layout) {
-        .none, .mdi => {},
-        .vertical => {
-            var used: i32 = 0;
-            var growing: i32 = 0;
-            var count: i32 = 0;
-            for (p.kids.items) |kid| {
-                if (!shown(kid.hwnd)) continue;
-                used += measure(env, kid.hwnd, w - 2 * kid.margin).cy + 2 * kid.margin;
-                growing += @intFromBool(wantsHeight(kid.hwnd));
-                count += 1;
-            }
-            const spare = @max(0, h - used - @max(0, count - 1) * p.spacing);
-            var y = top;
-            for (p.kids.items) |kid| {
-                if (!shown(kid.hwnd)) continue;
-                var tall = measure(env, kid.hwnd, w - 2 * kid.margin).cy;
-                if (growing > 0 and wantsHeight(kid.hwnd)) tall += @divTrunc(spare, growing);
-                place(kid.hwnd, left + kid.margin, y + kid.margin, w - 2 * kid.margin, tall);
-                y += tall + 2 * kid.margin + p.spacing;
-            }
-        },
-        .horizontal => {
-            var used: i32 = 0;
-            var growing: i32 = 0;
-            var count: i32 = 0;
-            for (p.kids.items) |kid| {
-                if (!shown(kid.hwnd)) continue;
-                used += measure(env, kid.hwnd, 0).cx + 2 * kid.margin;
-                growing += @intFromBool(growsX(kid.hwnd));
-                count += 1;
-            }
-            const spare = @max(0, w - used - @max(0, count - 1) * p.spacing);
-            var x = left;
-            for (p.kids.items) |kid| {
-                if (!shown(kid.hwnd)) continue;
-                const want = measure(env, kid.hwnd, 0);
-                var across = want.cx;
-                if (growing > 0 and growsX(kid.hwnd)) across += @divTrunc(spare, growing);
-                // Containers fill the row; controls keep their height.
-                const fills = if (ownPeer(kid.hwnd)) |k| k.layout != .none or growsY(kid.hwnd) else false;
-                const tall = if (fills) h - 2 * kid.margin else @min(want.cy, @max(want.cy, h));
-                place(kid.hwnd, x + kid.margin, top + @max(kid.margin, @divTrunc(h - tall, 2)), across, tall);
-                x += across + 2 * kid.margin + p.spacing;
-            }
-        },
-        .stack => for (p.kids.items) |kid| place(kid.hwnd, left + kid.margin, top + kid.margin, w - 2 * kid.margin, h - 2 * kid.margin),
-        .grid => {
-            var tracks: Tracks = .{};
-            tracks.measure(p);
-            tracks.columns.stretchTo(w, p.column_spacing);
-            tracks.rows.stretchTo(h, p.spacing);
-            for (p.kids.items) |kid| {
-                const m = kid.margin;
-                const cell_height = tracks.rows.span(kid.row, kid.row_span, p.spacing) - 2 * m;
-                const caption = ownPeer(kid.hwnd) == null;
-                const tall = if (caption) @min(cell_height, measurePart(env, kid.hwnd).cy) else cell_height;
-                place(
-                    kid.hwnd,
-                    left + tracks.columns.offset(kid.column, p.column_spacing) + m,
-                    top + tracks.rows.offset(kid.row, p.spacing) + m + @divTrunc(cell_height - tall, 2),
-                    tracks.columns.span(kid.column, kid.column_span, p.column_spacing) - 2 * m,
-                    tall,
-                );
-            }
-        },
-        .split => {
-            const gap = env.px(split_gap);
-            const position = std.math.clamp(p.node.?.splitter.position, 0, 1);
-            const length = @as(f64, @floatFromInt(if (splitSideways(p)) w else h));
-            const at: i32 = @intFromFloat(@round(position * length));
-            const a = p.kids.items[0].hwnd;
-            const b = p.kids.items[1].hwnd;
-            if (splitSideways(p)) {
-                place(a, left, top, at - @divTrunc(gap, 2), h);
-                place(b, left + at + gap - @divTrunc(gap, 2), top, w - at - gap + @divTrunc(gap, 2), h);
-            } else {
-                place(a, left, top, w, at - @divTrunc(gap, 2));
-                place(b, left, top + at + gap - @divTrunc(gap, 2), w, h - at - gap + @divTrunc(gap, 2));
-            }
-        },
-        .scroll => arrangeScroll(p),
-    }
-    if (p.node) |node| switch (node) {
-        .group_box => if (p.inner) |check| {
-            const size = measurePart(env, check);
-            place(check, env.px(8), 0, size.cx, p.top);
-        },
-        else => {},
-    };
-}
-
-fn wantsHeight(hwnd: Hwnd) bool {
-    const p = ownPeer(hwnd) orelse return false;
-    return p.fill or growsY(hwnd);
 }
 
 /// Lays out everything in the window `hwnd` belongs to.
@@ -1230,7 +994,7 @@ fn arrangeScroll(p: *Peer) void {
     var rect: c.Rect = .{};
     _ = c.GetClientRect(p.hwnd, &rect);
     const kid = p.kids.items[0];
-    const want = measure(p.env, kid.hwnd, rect.right);
+    const want = measure(p.env, kid.handle, rect.right);
     // Showing a scroll bar shrinks the client area and sends WM_SIZE, which
     // the panel ignores for scroll areas.
     setBar(p.hwnd, 1, want.cy, rect.bottom, w.offset_y);
@@ -1239,7 +1003,7 @@ fn arrangeScroll(p: *Peer) void {
     _ = c.GetClientRect(p.hwnd, &rect);
     const x: i32 = @min(@max(0, @as(i32, @intCast(w.offset_x))), @max(0, want.cx - rect.right));
     const y: i32 = @min(@max(0, @as(i32, @intCast(w.offset_y))), @max(0, want.cy - rect.bottom));
-    place(kid.hwnd, -x, -y, @max(rect.right, want.cx), @max(rect.bottom, want.cy));
+    place(kid.handle, -x, -y, @max(rect.right, want.cx), @max(rect.bottom, want.cy));
 }
 
 fn setBar(hwnd: Hwnd, bar: i32, content: i32, view: i32, pos: anytype) void {
@@ -1457,7 +1221,7 @@ pub fn removeBoxChild(w: *widget.Box, child: Widget) void {
 
 fn dropChild(p: *Peer, child: Widget) void {
     const handle: Hwnd = widget.nativeOf(child) orelse return;
-    for (p.kids.items, 0..) |kid, i| if (kid.hwnd == handle) {
+    for (p.kids.items, 0..) |kid, i| if (kid.handle == handle) {
         _ = p.kids.orderedRemove(i);
         break;
     };
@@ -1468,7 +1232,7 @@ fn addFormRow(p: *Peer, row: widget.Form.Row, index: usize) void {
     if (!row.span) {
         const caption = part(p, L("STATIC"), 0, 0);
         setText(p, caption, row.label);
-        addKid(p, .{ .hwnd = caption, .row = @intCast(index) });
+        addKid(p, .{ .handle = caption, .row = @intCast(index) });
     }
     _ = addChild(p, row.field);
     const kid = &p.kids.items[p.kids.items.len - 1];
@@ -1488,7 +1252,7 @@ pub fn removeFormRow(w: *widget.Form, index: usize) void {
     while (i < p.kids.items.len) {
         const kid = &p.kids.items[i];
         if (kid.row == index) {
-            _ = c.DestroyWindow(kid.hwnd);
+            _ = c.DestroyWindow(kid.handle);
             _ = p.kids.orderedRemove(i);
             continue;
         }
@@ -1566,11 +1330,11 @@ fn showScrollBar(p: *Peer, w: *extra.ScrollBar) void {
 fn syncGroup(p: *Peer, w: *extra.GroupBox) void {
     if (!w.checkable) return;
     if (p.inner) |check| _ = send(check, 0xF1, @intFromBool(w.checked), 0);
-    for (p.kids.items) |kid| _ = c.EnableWindow(kid.hwnd, @intFromBool(w.checked));
+    for (p.kids.items) |kid| _ = c.EnableWindow(kid.handle, @intFromBool(w.checked));
 }
 
 fn showPage(p: *Peer, current: usize) void {
-    for (p.kids.items, 0..) |kid, i| show(kid.hwnd, i == current);
+    for (p.kids.items, 0..) |kid, i| show(kid.handle, i == current);
     relayout(p.hwnd);
 }
 
@@ -1585,7 +1349,7 @@ fn showWizard(p: *Peer, w: *extra.Wizard) void {
     for (w.pages, 0..) |child, i| {
         if (widget.nativeOf(child)) |handle| show(handle, i == w.current);
     }
-    const row = peerOf(p.kids.items[p.kids.items.len - 1].hwnd).?;
+    const row = peerOf(p.kids.items[p.kids.items.len - 1].handle).?;
     const last = w.current + 1 >= w.pages.len;
     const buttons = row.kids.items[1..4];
     _ = c.EnableWindow(buttons[0].hwnd, @intFromBool(w.current > 0 and !w.finished));
@@ -1627,7 +1391,7 @@ fn showMdi(p: *Peer, w: *extra.MdiArea) void {
     for (w.windows, 0..) |*sub, i| {
         const at: c.Point = .{ .x = env.px(sub.x), .y = env.px(sub.y) };
         if (i < p.kids.items.len) {
-            _ = c.SetWindowPos(p.kids.items[i].hwnd, null, at.x, at.y, 0, 0, 0x1 | 0x4 | 0x10);
+            _ = c.SetWindowPos(p.kids.items[i].handle, null, at.x, at.y, 0, 0, 0x1 | 0x4 | 0x10);
             continue;
         }
         const frame = newPeer(env, null);
@@ -1645,7 +1409,7 @@ fn showMdi(p: *Peer, w: *extra.MdiArea) void {
         var inside: c.Rect = .{};
         _ = c.GetClientRect(frame.hwnd, &inside);
         arrange(frame, inside.right, inside.bottom);
-        addKid(p, .{ .hwnd = frame.hwnd });
+        addKid(p, .{ .handle = frame.hwnd });
     }
 }
 
@@ -1656,8 +1420,8 @@ fn showDocks(p: *Peer, w: *extra.MainWindow) void {
     // The central widget outlives a rebuild, so park it on the main window.
     const central: Hwnd = widget.nativeOf(w.central) orelse realize(env, middle.hwnd, w.central).hwnd;
     _ = c.SetParent(central, p.hwnd);
-    for (middle.kids.items) |kid| if (kid.hwnd != central) {
-        _ = c.DestroyWindow(kid.hwnd);
+    for (middle.kids.items) |kid| if (kid.handle != central) {
+        _ = c.DestroyWindow(kid.handle);
     };
     middle.kids.clearRetainingCapacity();
 
@@ -1666,11 +1430,11 @@ fn showDocks(p: *Peer, w: *extra.MainWindow) void {
     column.spacing = p.spacing;
     column.grow_x = true;
     addDocks(p, w, middle, .left);
-    addKid(middle, .{ .hwnd = column.hwnd });
+    addKid(middle, .{ .handle = column.hwnd });
     addDocks(p, w, middle, .right);
     addDocks(p, w, column, .top);
     _ = c.SetParent(central, column.hwnd);
-    addKid(column, .{ .hwnd = central, .margin = env.px(marginOf(w.central)) });
+    addKid(column, .{ .handle = central, .margin = env.px(marginOf(w.central)) });
     if (ownPeer(central)) |k| k.fill = true;
     addDocks(p, w, column, .bottom);
 }
@@ -1688,12 +1452,12 @@ fn addDocks(p: *Peer, w: *extra.MainWindow, area: *Peer, side: kind.DockSide) vo
         }
         const book = panel(p.env, area.hwnd, null);
         book.layout = .vertical;
-        addKid(area, .{ .hwnd = book.hwnd });
+        addKid(area, .{ .handle = book.hwnd });
         // The tab control belongs to the main window's peer, which hears it.
         const tabs = window(book.hwnd, L("SysTabControl32"), 0, 0, null);
         adopt(p, tabs);
         _ = c.SetWindowSubclass(tabs, &partProc, 1, @intFromPtr(p));
-        addKid(book, .{ .hwnd = tabs });
+        addKid(book, .{ .handle = tabs });
         var index: usize = 0;
         for (w.docks) |other| {
             if (other.dock != slot.dock and other.tabbed_with != slot.dock) continue;
@@ -1711,7 +1475,7 @@ fn showDockTab(p: *Peer, tabs: Hwnd) void {
     const w = p.node.?.main_window;
     w.dock_tab = @intCast(@max(0, send(tabs, 0x130B, 0, 0)));
     const book = peerOf(c.GetParent(tabs) orelse return) orelse return;
-    for (book.kids.items[1..], 0..) |kid, i| show(kid.hwnd, i == w.dock_tab);
+    for (book.kids.items[1..], 0..) |kid, i| show(kid.handle, i == w.dock_tab);
     relayout(p.hwnd);
 }
 
@@ -2022,14 +1786,14 @@ fn showColumns(p: *Peer, w: *extra.ColumnView) void {
     hasher.update(std.mem.sliceAsBytes(w.tree.selected));
     hashNodes(&hasher, w.tree.roots);
     if (!changed(p, hasher.final())) return;
-    for (p.kids.items) |kid| _ = c.DestroyWindow(kid.hwnd);
+    for (p.kids.items) |kid| _ = c.DestroyWindow(kid.handle);
     p.kids.clearRetainingCapacity();
     var nodes: []const extra.Tree.Node = w.tree.roots;
     var level: usize = 0;
     while (nodes.len > 0) : (level += 1) {
         const list = part(p, L("LISTBOX"), c.ws_tabstop | lbs_notify | c.ws_vscroll, c.ex_client_edge);
         for (nodes) |node| addRow(p, list, node.text);
-        addKid(p, .{ .hwnd = list });
+        addKid(p, .{ .handle = list });
         const chosen: ?usize = if (level < w.tree.selected.len) w.tree.selected[level] else null;
         if (chosen) |i| _ = send(list, 0x186, i, 0);
         nodes = if (chosen) |i| nodes[i].children else &.{};
@@ -2421,7 +2185,7 @@ fn onCommand(p: *Peer, from: Hwnd, code: u16, id: u16) void {
         .column_view => |w| if (code == 1) {
             const row = send(from, 0x188, 0, 0);
             const level = for (p.kids.items, 0..) |kid, i| {
-                if (kid.hwnd == from) break i;
+                if (kid.handle == from) break i;
             } else return;
             // Selecting rebuilds the columns, and `from` is one of them.
             p.busy = true;
