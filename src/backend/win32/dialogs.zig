@@ -68,7 +68,7 @@ const Prompt = struct {
     }
 
     /// The answer is read by `read` before the window goes away.
-    fn ask(app: *App, prompt: []const u8, class: c.Wide, style: u32, items: []const [:0]const u8, comptime T: type, read: fn (*App, c.Hwnd) ?T) ?T {
+    fn ask(app: *App, prompt: []const u8, class: c.Wide, style: u32, initial: []const u8, items: []const [:0]const u8, comptime T: type, read: fn (*App, c.Hwnd) ?T) ?T {
         const env = app.backend_ctx.env orelse return null;
         const name = L("zigui.prompt");
         const color_face_brush: c.Gdi = @ptrFromInt(16);
@@ -92,7 +92,7 @@ const Prompt = struct {
             y += label.cy + pad;
         }
         const list_room: i32 = if (items.len > 0) 200 else 0;
-        self.field = add(env, window, class, "", style | c.ws_tabstop, pad, y, width - 2 * pad, line + list_room, 0) orelse return null;
+        self.field = add(env, window, class, initial, style | c.ws_tabstop, pad, y, width - 2 * pad, line + list_room, 0) orelse return null;
         for (items) |item| {
             const copy = widgets.wide(app.gpa, item);
             defer widgets.freeWide(app.gpa, copy);
@@ -127,7 +127,7 @@ const Prompt = struct {
 const auto_hscroll = 0x80;
 
 pub fn inputText(app: *App, prompt: []const u8) ?[]const u8 {
-    return Prompt.ask(app, prompt, L("EDIT"), auto_hscroll, &.{}, []const u8, struct {
+    return Prompt.ask(app, prompt, L("EDIT"), auto_hscroll, "", &.{}, []const u8, struct {
         fn read(a: *App, field: c.Hwnd) ?[]const u8 {
             return widgets.getText(a.arena(), field) catch null;
         }
@@ -136,7 +136,7 @@ pub fn inputText(app: *App, prompt: []const u8) ?[]const u8 {
 
 /// Anything that is not a whole number counts as a cancel.
 pub fn inputInt(app: *App, prompt: []const u8) ?i32 {
-    return Prompt.ask(app, prompt, L("EDIT"), auto_hscroll, &.{}, i32, struct {
+    return Prompt.ask(app, prompt, L("EDIT"), auto_hscroll, "0", &.{}, i32, struct {
         fn read(a: *App, field: c.Hwnd) ?i32 {
             const text = widgets.getText(a.gpa, field) catch return null;
             defer a.gpa.free(text);
@@ -148,7 +148,7 @@ pub fn inputInt(app: *App, prompt: []const u8) ?i32 {
 pub fn inputItem(app: *App, items: []const [:0]const u8) ?usize {
     if (items.len == 0) return null;
     const drop_down_list = 0x3 | c.ws_vscroll;
-    return Prompt.ask(app, "", L("COMBOBOX"), drop_down_list, items, usize, struct {
+    return Prompt.ask(app, "", L("COMBOBOX"), drop_down_list, "", items, usize, struct {
         fn read(_: *App, field: c.Hwnd) ?usize {
             const index = c.SendMessageW(field, 0x147, 0, 0);
             return if (index < 0) null else @intCast(index);

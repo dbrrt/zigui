@@ -118,24 +118,34 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
 
-    // Drives real GTK widgets, so it needs a display and is not part of `test`.
-    const gtk_step = b.step("test-gtk4", "Run the GTK4 peer tests (needs a display)");
-    if (backend == .gtk4) {
-        const gtk_tests = b.addExecutable(.{
-            .name = "zigui-test-gtk4",
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("tests/gtk4.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "zigui", .module = mod }},
-            }),
-        });
-        const run_gtk_tests = b.addRunArtifact(gtk_tests);
-        run_gtk_tests.has_side_effects = true;
-        gtk_step.dependOn(&run_gtk_tests.step);
-    } else {
-        gtk_step.dependOn(&b.addFail("test-gtk4 needs -Dbackend=gtk4").step);
+    // These drive real native widgets. They need a display, so they are not
+    // part of `test`.
+    nativeTests(b, mod, backend, .gtk4);
+    nativeTests(b, mod, backend, .win32);
+}
+
+fn nativeTests(b: *std.Build, mod: *std.Build.Module, backend: Backend, wanted: Backend) void {
+    const name = @tagName(wanted);
+    const step = b.step(b.fmt("test-{s}", .{name}), b.fmt("Run the {s} peer tests (needs a display)", .{name}));
+    if (backend != wanted) {
+        step.dependOn(&b.addFail(b.fmt("test-{s} needs -Dbackend={s}", .{ name, name })).step);
+        return;
     }
+    const exe = b.addExecutable(.{
+        .name = b.fmt("zigui-test-{s}", .{name}),
+        .root_module = b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/{s}.zig", .{name})),
+            .target = mod.resolved_target,
+            .optimize = mod.optimize,
+            .imports = &.{.{ .name = "zigui", .module = mod }},
+        }),
+        .win32_manifest = b.path("examples/windows.manifest"),
+    });
+    const run = b.addRunArtifact(exe);
+    run.has_side_effects = true;
+    step.dependOn(&run.step);
+    // Built without running, for a machine of the other kind.
+    b.step(b.fmt("build-test-{s}", .{name}), b.fmt("Build the {s} peer tests", .{name})).dependOn(&b.addInstallArtifact(exe, .{}).step);
 }
 
 fn hostBackend(target: std.Build.ResolvedTarget) Backend {

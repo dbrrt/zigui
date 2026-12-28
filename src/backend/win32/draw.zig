@@ -13,8 +13,9 @@ const Env = widgets.Env;
 pub const day_width = 34;
 pub const day_height = 22;
 
-const dt_center = 0x1 | 0x4 | 0x20;
-const dt_left = 0x4 | 0x20;
+/// Centered, on one line, "&" shown as it is.
+const dt_center = 0x1 | 0x4 | 0x20 | 0x800;
+const dt_left = 0x4 | 0x20 | 0x800;
 
 /// A device context with a pen, a brush and a font of its own.
 const Painter = struct {
@@ -362,7 +363,7 @@ fn scene(g: Painter, w: *extra.GraphicsView) void {
             .rect => g.with(1, color, null, box, rectangle),
             .ellipse => g.with(1, color, null, box, ellipse),
             .line => g.with(1, color, null, [2]c.Point{ a, map.at(item.x2, item.y2) }, line),
-            .text => g.text(g.env.font, color, item.text, .{ .left = a.x, .top = a.y, .right = a.x + 4000, .bottom = a.y + 4000 }, 0),
+            .text => g.text(g.env.font, color, item.text, .{ .left = a.x, .top = a.y, .right = a.x + 4000, .bottom = a.y + 4000 }, 0x800),
             .pixmap => picture(g, item.path, a, w.scale),
         }
     }

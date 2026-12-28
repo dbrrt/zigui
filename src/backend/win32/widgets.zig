@@ -185,7 +185,9 @@ pub fn measureText(env: *Env, font: ?c.Gdi, text: []const u8, max_width: i32) c.
     var rect: c.Rect = .{ .right = if (max_width > 0) max_width else 100_000 };
     const calc: u32 = 0x400;
     const word_break: u32 = 0x10;
-    _ = c.DrawTextW(dc, copy.ptr, @intCast(copy.len), &rect, calc | if (max_width > 0) word_break else 0);
+    // A mnemonic measures one "&" too wide, but a plain "&" never too narrow.
+    const no_prefix: u32 = 0x800;
+    _ = c.DrawTextW(dc, copy.ptr, @intCast(copy.len), &rect, calc | no_prefix | if (max_width > 0) word_break else 0);
     return .{ .cx = rect.width(), .cy = rect.height() };
 }
 
@@ -301,6 +303,8 @@ pub fn release(p: *Peer) void {
 const bs_auto_checkbox = 3;
 const bs_auto_radio = 9;
 const bs_multiline = 0x2000;
+/// Shows "&" instead of underlining what follows it.
+const ss_noprefix = 0x80;
 const es_multiline = 0x4 | 0x40 | 0x1000; // multiline, autovscroll, wantreturn
 const es_auto_hscroll = 0x80;
 const lbs_notify = 0x1 | 0x100; // notify, no integral height
@@ -334,7 +338,7 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
     switch (node) {
         .label => |w| {
             const notify: u32 = 0x100;
-            const p = control(env, parent, node, L("STATIC"), notify | @as(u32, switch (w.h_align) {
+            const p = control(env, parent, node, L("STATIC"), notify | ss_noprefix | @as(u32, switch (w.h_align) {
                 .start => 0,
                 .center => 1,
                 .end => 2,
@@ -638,7 +642,7 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             p.layout = .vertical;
             p.spacing = env.px(8);
             if (w.title.len > 0) {
-                const title = part(p, L("STATIC"), 0, 0);
+                const title = part(p, L("STATIC"), ss_noprefix, 0);
                 if (env.title) |font| _ = send(title, c.wm_setfont, @intFromPtr(font), 0);
                 setText(p, title, w.title);
                 addKid(p, .{ .hwnd = title });
@@ -692,7 +696,7 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
         },
         .status_bar => |w| {
             const sunken = 0x1000;
-            const p = control(env, parent, node, L("STATIC"), sunken, 0);
+            const p = control(env, parent, node, L("STATIC"), sunken | ss_noprefix, 0);
             setText(p, p.hwnd, w.currentText());
             return p;
         },
@@ -2211,6 +2215,10 @@ fn panelProc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) callconv(.winapi) isize
                 _ = c.DestroyWindow(holder);
             };
             release(p);
+        },
+        msg_rebuild => {
+            rebuild(p);
+            return 0;
         },
         c.wm_erase => {
             draw.panel(p, @ptrFromInt(wp));
