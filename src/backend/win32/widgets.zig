@@ -1352,10 +1352,10 @@ fn showWizard(p: *Peer, w: *extra.Wizard) void {
     const row = peerOf(p.kids.items[p.kids.items.len - 1].handle).?;
     const last = w.current + 1 >= w.pages.len;
     const buttons = row.kids.items[1..4];
-    _ = c.EnableWindow(buttons[0].hwnd, @intFromBool(w.current > 0 and !w.finished));
-    show(buttons[1].hwnd, !last);
-    show(buttons[2].hwnd, last);
-    _ = c.EnableWindow(buttons[2].hwnd, @intFromBool(!w.finished));
+    _ = c.EnableWindow(buttons[0].handle, @intFromBool(w.current > 0 and !w.finished));
+    show(buttons[1].handle, !last);
+    show(buttons[2].handle, last);
+    _ = c.EnableWindow(buttons[2].handle, @intFromBool(!w.finished));
     relayout(p.hwnd);
 }
 
