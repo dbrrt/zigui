@@ -89,12 +89,23 @@ exe.root_module.addImport("zigui", zigui_dep.module("zigui"));
 
 A checkout can use `.zigui = .{ .path = "../zigui" }` instead of a fetch.
 
-A GTK4 window on Linux needs the GTK4 runtime libraries, `libgtk-4-1` on Debian and Ubuntu.
+### Platforms
+
+| Backend | Default on | Needs | Tested on |
+| --- | --- | --- | --- |
+| `gtk4` | Linux | GTK 4.10 or newer, `libgtk-4-1` on Debian and Ubuntu | Linux |
+| `win32` | Windows | Windows 10 1703 or newer | Wine |
+| `cocoa` | macOS | macOS 10.15 or newer | GNUstep |
+| `headless` | everything else | nothing | everywhere |
+
+Pick another one with `-Dbackend=`. The Win32 backend has not run on Windows yet, nor the Cocoa backend on a Mac. [`docs/qt-parity.md`](docs/qt-parity.md#native-limits) lists what each one leaves out.
+
+On Windows, give your program a manifest that asks for version 6 of the common controls, as [`examples/windows.manifest`](examples/windows.manifest) does. Without it there are no placeholders, button icons, or moving progress bars.
 
 ## Features
 
-- One widget tree. `-Dbackend=gtk4` realizes it with GTK4 widgets.
-- The default headless backend runs that tree with no window system, so tests click and type in process.
+- One widget tree, realized with GTK4, Win32, or Cocoa controls.
+- The headless backend runs that tree with no window system, so tests click and type in process.
 - `Form` keeps each caption beside its field in two columns.
 - Read the value on the Zig widget. `setText`, `setChecked`, and the other setters update the window and leave the change callback quiet.
 
@@ -126,16 +137,16 @@ Tests:
 zig build test
 ```
 
-Headless form:
+The form demo, in a native window:
 
 ```bash
 zig build run
 ```
 
-GTK4 form:
+Every widget:
 
 ```bash
-zig build run-form -Dbackend=gtk4
+zig build run-gallery
 ```
 
 ## Usage
@@ -159,13 +170,17 @@ Clone the repository. Tasks go through `build.zig`.
 | Task | Description |
 | --- | --- |
 | `zig build` | Build the library and the examples |
-| `zig build test` | Run the tests |
+| `zig build test` | Run the headless tests |
+| `zig build test-gtk4 -Dbackend=gtk4` | Run the GTK4 tests. Needs a display |
+| `zig build test-win32 -Dbackend=win32 -Dtarget=x86_64-windows` | Run the Win32 tests. On another system, add `-fwine` |
+| `zig build test-cocoa -Dbackend=cocoa` | Run the Cocoa tests on a Mac |
+| `zig build build-test-win32 ...` | Install a native test program without running it. Also `-gtk4` and `-cocoa` |
 | `zig build run` | Run the form demo |
-| `zig build run-form -Dbackend=gtk4` | Run the form demo in a GTK4 window |
+| `zig build run -Dbackend=headless` | Run the form demo without a window |
 | `zig build run-counter` | Run the counter demo |
 | `zig build run-hello` | Run the hello example |
 | `zig build run-gallery` | Run the widget gallery |
 
 ## Roadmap
 
-[`WAVES.md`](WAVES.md) records the 150 waves toward parity with Qt Widgets and Qt Quick Controls. [`docs/qt-parity.md`](docs/qt-parity.md) maps each Qt component to a zigui type.
+[`WAVES.md`](WAVES.md) records the 150 waves toward parity with Qt Widgets and Qt Quick Controls. [`docs/qt-parity.md`](docs/qt-parity.md) maps each Qt component to a zigui type and lists the native limits.

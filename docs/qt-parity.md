@@ -1,6 +1,6 @@
 # Qt parity
 
-Every coverage row in [`WAVES.md`](../WAVES.md) and the zigui type that covers it.
+Every coverage row in [`WAVES.md`](../WAVES.md) and the zigui type that covers it. The headless backend covers all of them. [Native limits](#native-limits) lists where a native backend does less.
 
 | Qt component | Wave | zigui |
 | --- | --- | --- |
@@ -156,3 +156,31 @@ Every coverage row in [`WAVES.md`](../WAVES.md) and the zigui type that covers i
 | parity checklist | 150 | `docs/qt-parity.md` |
 
 Already in the tree before wave 001: `App`, `Window`, `Button`, `Checkbox`, `Dropdown`, `Slider`, `TextInput`, `Label`, `Box`, and `Form`.
+
+## Native limits
+
+Everything not listed here has a native peer on GTK4, Win32, and Cocoa.
+
+| Feature | GTK4 | Win32 | Cocoa |
+| --- | --- | --- | --- |
+| `SystemTrayIcon` | not shown | not shown | not shown |
+| `stay_on_top` | ignored, GTK4 has no such call | yes | yes |
+| `minimizable`, `maximizable` | `false` swaps the title bar for a header bar | yes | yes |
+| `Window.icon` | name of a themed icon | `.ico` file | picture file, sets the Dock icon |
+| `Label.image_path` | yes | not shown | yes |
+| `Label.v_align` | yes | ignored | ignored |
+| Button and list icons | yes | `.ico` and `.bmp` | yes, but not on rows with check marks |
+| Menu icons | yes | not shown | yes |
+| Pictures in scenes and splash screens | yes | `.bmp` | yes |
+| `on_drop`, `drag_text` | yes | no | yes |
+| `on_gesture` | tap, swipe, pinch | tap | tap, swipe, pinch |
+| List swipe rows | swipe | right-click menu | right-click menu |
+| `List.delegate = .button` | yes | plain text | plain text |
+| `TextInput.completions` | yes | completes in place | completes in place |
+| `echo = .password_on_edit` | yes | yes | always masked |
+| `cursor = .wait` | yes | yes | arrow |
+| `accessible_name` | yes | no | yes |
+| `accessible_role` | role of the control | role of the control | role of the control |
+| `SizeGrip` | yes | yes | blank, windows resize from every edge |
+| Mnemonics | yes | yes | mark removed, macOS has none |
+| Shortcuts with `Ctrl` | Ctrl | Ctrl | Command or Control |

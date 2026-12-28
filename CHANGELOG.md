@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file.
 
 - Waves `016` through `150`: SpinBox, DoubleSpinBox, ProgressBar, ScrollBar, Dial, Switch, ToolButton, CommandLinkButton, RoundButton, DelayButton, LCDNumber, SearchField, FontComboBox, KeySequenceEdit, RangeSlider, ScrollIndicator, BusyIndicator, PageIndicator, Grid, Spacer, Frame, GroupBox, Pane, Stack, TabBar, TabWidget, ToolBox, Splitter, ScrollArea, SizeGrip, List, Table, Tree, ColumnView, dialogs, MainWindow chrome, TextEdit, CalendarWidget, GraphicsView, GpuView, and the remaining Qt parity surface in [`WAVES.md`](WAVES.md).
 - Label wrap, image, and alignment. TextInput max length, read-only, echo modes, and completions. Editable Dropdown.
-- Cocoa backend for the shipped widget set. Win32 backend for the shipped widget set. `auto` picks gtk4 on Linux, cocoa on macOS, win32 on Windows, and headless otherwise. `zig build test` stays on headless.
+- Native peers for every widget on GTK4, Win32, and Cocoa. Win32 is tested in Wine and Cocoa against GNUstep; neither has run on its own system yet. [`docs/qt-parity.md`](docs/qt-parity.md#native-limits) lists what each backend leaves out. `auto` picks gtk4 on Linux, cocoa on macOS, win32 on Windows, and headless otherwise. `zig build test` stays on headless.
 - `Window.snapshot`, `examples/gallery.zig`, form demo refresh, mnemonics, default and cancel buttons, window title and icon, multiple windows, modal dialogs, undo stack, table cell edit, tree checks, icons, toolbar overflow, dock tabbing, and print dialogs.
 - [`docs/qt-parity.md`](docs/qt-parity.md) lists every coverage row and the zigui type that covers it.
 - `TextArea` holds multi-line text. `typeText("a\nb")` stores the newline and fires `on_change` once. `setText` stays quiet. Default buffer capacity is 4096 bytes.
@@ -23,11 +23,15 @@ All notable changes to this project are documented in this file.
 - `Window.on_close` can refuse a close by returning false. Closing the last window ends `run`.
 - A focused widget receives `on_key` with a key code, text, and modifiers. An unfocused widget does not see the key.
 - A widget receives `on_pointer` for press, release, and move, with button and position.
-- Headless tests cover each of those paths. GTK4 realizes the same widgets. Win32 and Cocoa stay stubs and implement the new backend contract as no-ops.
+- Headless tests cover each of those paths. GTK4, Win32, and Cocoa realize the same widgets.
+- `zig build test-gtk4`, `test-win32`, and `test-cocoa` drive real controls and read them back. `build-test-*` only builds them.
 - [`WAVES.md`](WAVES.md) plans the next 150 waves toward parity with Qt Widgets and Qt Quick Controls.
 
 ### Changed
 
+- GTK 4.10 is the oldest GTK4 supported.
+- `WeekNumberColumn.weekNumber` returns the ISO 8601 week.
+- Backend contract: `setWindowContent` also takes the content it replaces.
 - The README lists the new widgets and the enable, validation, and append calls. Form screenshots match the current demo.
 - The form demo placeholders use generic names.
 
