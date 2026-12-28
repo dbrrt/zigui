@@ -130,7 +130,7 @@ fn linkBackend(mod: *std.Build.Module, backend: Backend) void {
     switch (backend) {
         .gtk4 => {
             mod.link_libc = true;
-            for ([_][]const u8{ "gtk-4", "gobject-2.0", "gio-2.0" }) |lib| {
+            for ([_][]const u8{ "gtk-4", "gobject-2.0", "gio-2.0", "glib-2.0", "cairo" }) |lib| {
                 const path = findSharedLibrary(mod.owner, lib) orelse {
                     std.log.err(
                         "gtk4 backend: no lib{s}.so found. Install the GTK4 runtime " ++
