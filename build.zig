@@ -122,6 +122,7 @@ pub fn build(b: *std.Build) void {
     // part of `test`.
     nativeTests(b, mod, backend, .gtk4);
     nativeTests(b, mod, backend, .win32);
+    nativeTests(b, mod, backend, .cocoa);
 }
 
 fn nativeTests(b: *std.Build, mod: *std.Build.Module, backend: Backend, wanted: Backend) void {
@@ -141,6 +142,7 @@ fn nativeTests(b: *std.Build, mod: *std.Build.Module, backend: Backend, wanted: 
         }),
         .win32_manifest = b.path("examples/windows.manifest"),
     });
+    if (mod.import_table.get("objc")) |objc| exe.root_module.addImport("objc", objc);
     const run = b.addRunArtifact(exe);
     run.has_side_effects = true;
     step.dependOn(&run.step);
@@ -175,6 +177,11 @@ fn linkBackend(mod: *std.Build.Module, backend: Backend) void {
         },
         .cocoa => {
             mod.link_libc = true;
+            mod.addImport("objc", mod.owner.createModule(.{
+                .root_source_file = mod.owner.path("src/backend/cocoa/objc.zig"),
+                .target = mod.resolved_target,
+                .optimize = mod.optimize,
+            }));
             mod.linkSystemLibrary("objc", .{});
             mod.linkFramework("AppKit", .{});
             mod.linkFramework("Foundation", .{});
