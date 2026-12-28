@@ -193,7 +193,9 @@ fn onRangeDrag(gesture: *c.Controller, dx: f64, _: f64, data: ?*anyopaque) callc
 
 pub fn scrollIndicator(w: *extra.ScrollIndicator) *c.Widget {
     const tall = w.orientation == .vertical;
-    return area(w, if (tall) 6 else 80, if (tall) 80 else 6, extra.ScrollIndicator, paintIndicator);
+    const g = area(w, if (tall) 6 else 80, if (tall) 80 else 6, extra.ScrollIndicator, paintIndicator);
+    if (tall) c.gtk_widget_set_halign(g, 1) else c.gtk_widget_set_valign(g, 3);
+    return g;
 }
 
 fn paintIndicator(w: *extra.ScrollIndicator, g: *c.Widget, cr: *c.Cairo, width: f64, height: f64) void {

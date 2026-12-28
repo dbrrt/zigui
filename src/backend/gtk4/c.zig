@@ -177,6 +177,8 @@ pub extern fn gtk_search_entry_set_placeholder_text(entry: *Widget, text: ?[*:0]
 pub extern fn gtk_text_view_new() *Widget;
 pub extern fn gtk_text_view_get_buffer(view: *Widget) *TextBuffer;
 pub extern fn gtk_text_view_set_wrap_mode(view: *Widget, wrap: c_int) void;
+pub extern fn gtk_text_view_set_left_margin(w: *Widget, margin: c_int) void;
+pub extern fn gtk_text_view_set_top_margin(w: *Widget, margin: c_int) void;
 pub extern fn gtk_text_buffer_set_text(buffer: *TextBuffer, text: [*:0]const u8, len: c_int) void;
 pub extern fn gtk_text_buffer_get_start_iter(buffer: *TextBuffer, iter: *TextIter) void;
 pub extern fn gtk_text_buffer_get_end_iter(buffer: *TextBuffer, iter: *TextIter) void;

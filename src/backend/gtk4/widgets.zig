@@ -502,6 +502,8 @@ fn textArea(w: *widget.TextArea) *c.Widget {
 fn scrolledText(view: *c.Widget) *c.Widget {
     const wrap_word_char: c_int = 3;
     c.gtk_text_view_set_wrap_mode(view, wrap_word_char);
+    c.gtk_text_view_set_left_margin(view, 6);
+    c.gtk_text_view_set_top_margin(view, 6);
     const scrolled = c.gtk_scrolled_window_new();
     c.gtk_scrolled_window_set_child(scrolled, view);
     c.gtk_scrolled_window_set_min_content_height(scrolled, 80);
@@ -841,6 +843,7 @@ fn scrollBar(w: *extra.ScrollBar) *c.Widget {
         c.gtk_widget_set_size_request(bar, -1, 80);
     } else {
         c.gtk_widget_set_size_request(bar, 80, -1);
+        c.gtk_widget_set_valign(bar, 3);
     }
     w.native = bar;
     configureScrollBar(w, adjustment);
@@ -1042,6 +1045,7 @@ fn keySequence(w: *extra.KeySequenceEdit) *c.Widget {
 fn busyIndicator(w: *extra.BusyIndicator) *c.Widget {
     const spinner = c.gtk_spinner_new();
     c.gtk_widget_set_size_request(spinner, 24, 24);
+    c.gtk_widget_set_halign(spinner, 1);
     if (w.running) c.gtk_spinner_start(spinner);
     w.native = spinner;
     return spinner;
@@ -1729,6 +1733,7 @@ fn treeRow(w: *extra.Tree, path: []const usize, row: usize) *c.Widget {
     c.gtk_widget_set_margin_start(face, @intCast(4 + 18 * (path.len - 1)));
     const arrow = c.gtk_button_new_with_label(if (node.expanded) "▾" else "▸");
     c.gtk_widget_add_css_class(arrow, "flat");
+    c.gtk_widget_add_css_class(arrow, "zigui-arrow");
     setIndex(arrow, row);
     // Kept in place on a leaf so captions line up.
     if (node.children.len == 0) {
@@ -1831,8 +1836,11 @@ fn syncUndo(w: *extra.UndoView) void {
     for (w.stack.commands) |text| hashText(&hasher, text);
     if (changedShape(outer, hasher.final())) {
         clearList(list);
-        c.gtk_list_box_append(list, c.gtk_label_new("<empty>"));
-        for (w.stack.commands) |text| c.gtk_list_box_append(list, c.gtk_label_new(text.ptr));
+        for (0..w.stack.commands.len + 1) |i| {
+            const text = c.gtk_label_new(if (i == 0) "<empty>" else w.stack.commands[i - 1].ptr);
+            c.gtk_label_set_xalign(text, 0);
+            c.gtk_list_box_append(list, text);
+        }
     }
     c.gtk_list_box_select_row(list, c.gtk_list_box_get_row_at_index(list, @intCast(w.stack.index)));
 }
@@ -2204,7 +2212,7 @@ fn dayCell(g: *c.Widget, text: []const u8, column: usize, row: usize, dim: bool)
     const cell = c.gtk_label_new((std.fmt.bufPrintZ(&buf, "{s}", .{text}) catch return).ptr);
     c.gtk_widget_add_css_class(cell, "zigui-day");
     if (dim) c.gtk_widget_add_css_class(cell, "zigui-dim");
-    c.gtk_widget_set_size_request(cell, 28, -1);
+    c.gtk_widget_set_size_request(cell, 36, -1);
     c.gtk_grid_attach(g, cell, @intCast(column), @intCast(row), 1, 1);
 }
 

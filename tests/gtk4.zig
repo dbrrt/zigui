@@ -74,6 +74,9 @@ fn onLog(level: c_uint, fields: [*]const LogField, count: usize, _: ?*anyopaque)
     for (fields[0..count]) |field| {
         if (!std.mem.eql(u8, std.mem.span(field.key), "MESSAGE")) continue;
         const text: [*:0]const u8 = @ptrCast(field.value.?);
+        // GTK's broadway backend logs this whenever any hidden window is shown
+        // again, in a plain C program too.
+        if (std.mem.indexOf(u8, std.mem.span(text), "without a current allocation") != null) continue;
         std.debug.print("  GTK: {s}\n", .{text});
         log_failures += 1;
     }

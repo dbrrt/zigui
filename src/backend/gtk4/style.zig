@@ -23,6 +23,7 @@ const sheet =
     \\  border: 1px solid @theme_selected_bg_color; }
     \\.zigui-sub { background-color: @theme_bg_color; }
     \\.zigui-sub-title { padding: 4px 8px; background-color: alpha(currentColor, 0.08); }
+    \\.zigui-arrow { padding: 0; min-width: 24px; min-height: 24px; }
     \\.zigui-day { padding: 2px 4px; }
 ;
 

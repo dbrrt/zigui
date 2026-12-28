@@ -1,7 +1,11 @@
-//! Widget gallery: constructs every public widget type and realizes the tree.
+//! Widget gallery: every public widget type, grouped into tabs.
+//!
+//! A widget has one parent, so each container gets children of its own.
 
 const std = @import("std");
 const zigui = @import("zigui");
+const Widget = zigui.Widget;
+const Window = zigui.Window;
 
 pub fn main() !void {
     var debug_alloc: std.heap.DebugAllocator(.{}) = .init;
@@ -10,178 +14,200 @@ pub fn main() !void {
 
     const app = try zigui.App.create(gpa, .{ .id = "org.zigui.gallery" });
     defer app.destroy();
-
     const win = try app.createWindow(.{
         .title = "zigui gallery",
-        .size = .{ .width = 720, .height = 900 },
+        .size = .{ .width = 760, .height = 720 },
     });
 
-    const label = try win.label(.{ .text = "Label", .wrap = true });
-    const button = try win.button(.{ .label = "Button" });
-    const input = try win.textInput(.{ .placeholder = "TextInput" });
-    const area = try win.textArea(.{ .placeholder = "TextArea" });
-    const check = try win.checkbox(.{ .label = "Checkbox" });
-    const radios = try win.radioGroup(.{ .items = &.{ "A", "B" } });
-    const dropdown = try win.dropdown(.{ .items = &.{ "One", "Two" } });
-    const slider = try win.slider(.{});
-    const date = try win.datePicker(.{});
-    const time = try win.timePicker(.{});
-    const stamp = try win.dateTimePicker(.{});
-    const spin = try win.spinBox(.{});
-    const dspin = try win.doubleSpinBox(.{});
-    const progress = try win.progressBar(.{ .value = 40 });
-    const scroll = try win.scrollBar(.{});
-    const dial = try win.dial(.{});
-    const sw = try win.toggleSwitch(.{ .label = "Switch" });
-    const tool = try win.toolButton(.{ .label = "Tool" });
-    const link = try win.commandLink(.{ .title = "Command", .description = "Link" });
-    const round = try win.roundButton(.{ .label = "R" });
-    const delay = try win.delayButton(.{ .label = "Hold" });
-    const lcd = try win.lcdNumber(.{});
-    const search = try win.searchField(.{});
-    const fonts = try win.fontComboBox(.{ .families = &.{ "Sans", "Mono" } });
-    const keys = try win.keySequenceEdit(.{});
-    const range = try win.rangeSlider(.{});
-    const indicator = try win.scrollIndicator(.{});
-    const busy = try win.busyIndicator(.{ .running = true });
-    const pages = try win.pageIndicator(.{ .count = 3, .current = 1 });
-    const tumbler = try win.tumbler(.{ .items = &.{ "X", "Y" } });
-    const spacer = try win.spacer(.{});
-    const grip = try win.sizeGrip(.{});
-    const frame = try win.frame(.{ .child = .{ .label = label } });
-    const group = try win.groupBox(.{ .title = "Group", .child = .{ .button = button } });
-    const pane = try win.pane(.{ .child = .{ .text_input = input } });
-    const stack = try win.stack(.{ .children = &.{ .{ .label = label }, .{ .button = button } } });
-    const tabs = try win.tabBar(.{ .tabs = &.{ "A", "B" } });
-    const tabbed = try win.tabWidget(tabs, stack);
-    const toolbox = try win.toolBox(.{ .titles = &.{ "A", "B" }, .pages = &.{ .{ .label = label }, .{ .button = button } } });
-    const split = try win.splitter(.{ .first = .{ .label = label }, .second = .{ .button = button } });
-    const scroller = try win.scrollArea(.{ .child = .{ .text_area = area } });
-    const grid = try win.grid(.{ .cells = &.{
-        .{ .row = 0, .column = 0, .child = .{ .label = label } },
-        .{ .row = 0, .column = 1, .child = .{ .spin_box = spin } },
+    const bar = try win.tabBar(.{ .tabs = &.{ "Fields", "Buttons", "Values", "Dates", "Layout", "Data", "Text", "Graphics", "Shell" } });
+    const stack = try win.stack(.{ .children = &.{
+        try fields(win),
+        try buttons(win, bar),
+        try values(win),
+        try dates(win),
+        try layout(win),
+        try data(app, win),
+        try text(win),
+        try graphics(app, win),
+        try shell(app, win),
     } });
-    const model = try win.stringListModel(&.{ "ant", "bear" });
-    const list = try win.list(.{ .model = model });
-    const table = try win.table(2, 2);
-    table.setCell(0, 0, "cell");
-    const tree = try win.tree(&.{.{ .text = "root", .children = &.{.{ .text = "child" }} }});
-    const columns = try win.columnView(tree);
-    const undo = try app.undoStack();
-    const undo_view = try win.undoView(undo);
-    const dialog_buttons = try win.dialogButtonBox(.{});
-    var menu_items = [_]zigui.MenuItem{.{ .text = "Open" }};
-    const menu = try win.menu(.{ .title = "File", .items = &menu_items });
-    const menubar = try win.menuBar(&.{menu});
-    const toolbar = try win.toolBar(&.{.{ .tool_button = tool }});
-    const status = try win.statusBar("ready");
-    const dock = try win.dockWidget(.{ .title = "Dock", .child = .{ .label = label } });
-    const tab_btn = try win.tabButton(.{ .label = "A", .bar = tabs, .index = 0 });
-    const drawer = try win.drawer(.{ .child = .{ .label = label } });
-    const page = try win.page(.{ .title = "Page", .content = .{ .label = label } });
-    const stack_view = try win.stackView(.{ .page = page });
-    const swipe = try win.swipeView(&.{ .{ .label = label }, .{ .button = button } });
-    const popup = try win.popup(.{ .child = .{ .label = label } });
-    const edit = try win.textEdit(.{});
-    const browser = try win.textBrowser(.{ .html = "Hello" });
-    const calendar = try win.calendar(.{});
-    const month = try win.monthGrid(.{});
-    const dow = try win.dayOfWeekRow(.{});
-    const weeks = try win.weekNumberColumn(.{});
-    const band = try win.rubberBand(.{});
-    const mdi = try win.mdiArea();
-    try mdi.addSubWindow("A", .{ .label = label });
-    const focus_frame = try win.focusFrame();
-    const scene = try app.graphicsScene();
-    try scene.add(.{ .kind = .rect, .w = 10, .h = 10 });
-    const view = try win.graphicsView(scene);
-    const gpu = try win.gpuView(.{});
-    const wizard = try win.wizard(&.{ .{ .label = label }, .{ .button = button } });
-    const shell = try win.mainWindow(.{
-        .menu = menubar,
-        .toolbar = toolbar,
-        .central = .{ .label = label },
-        .status = status,
-    });
-    try shell.addDock(dock);
-
-    const root = try win.box(.{ .children = &.{
-        .{ .label = label },
-        .{ .button = button },
-        .{ .text_input = input },
-        .{ .text_area = area },
-        .{ .checkbox = check },
-        .{ .radio_group = radios },
-        .{ .dropdown = dropdown },
-        .{ .slider = slider },
-        .{ .date_picker = date },
-        .{ .time_picker = time },
-        .{ .date_time_picker = stamp },
-        .{ .spin_box = spin },
-        .{ .double_spin_box = dspin },
-        .{ .progress_bar = progress },
-        .{ .scroll_bar = scroll },
-        .{ .dial = dial },
-        .{ .toggle_switch = sw },
-        .{ .tool_button = tool },
-        .{ .command_link = link },
-        .{ .round_button = round },
-        .{ .delay_button = delay },
-        .{ .lcd_number = lcd },
-        .{ .search_field = search },
-        .{ .font_combo = fonts },
-        .{ .key_sequence = keys },
-        .{ .range_slider = range },
-        .{ .scroll_indicator = indicator },
-        .{ .busy_indicator = busy },
-        .{ .page_indicator = pages },
-        .{ .tumbler = tumbler },
-        .{ .spacer = spacer },
-        .{ .size_grip = grip },
-        .{ .frame = frame },
-        .{ .group_box = group },
-        .{ .pane = pane },
-        .{ .stack = stack },
-        .{ .tab_bar = tabs },
-        .{ .tab_widget = tabbed },
-        .{ .tool_box = toolbox },
-        .{ .splitter = split },
-        .{ .scroll_area = scroller },
-        .{ .grid = grid },
-        .{ .list = list },
-        .{ .table = table },
-        .{ .tree = tree },
-        .{ .column_view = columns },
-        .{ .undo_view = undo_view },
-        .{ .dialog_button_box = dialog_buttons },
-        .{ .menu = menu },
-        .{ .menu_bar = menubar },
-        .{ .tool_bar = toolbar },
-        .{ .status_bar = status },
-        .{ .dock = dock },
-        .{ .tab_button = tab_btn },
-        .{ .drawer = drawer },
-        .{ .page = page },
-        .{ .stack_view = stack_view },
-        .{ .swipe_view = swipe },
-        .{ .popup = popup },
-        .{ .text_edit = edit },
-        .{ .text_browser = browser },
-        .{ .calendar = calendar },
-        .{ .month_grid = month },
-        .{ .day_of_week_row = dow },
-        .{ .week_number_column = weeks },
-        .{ .rubber_band = band },
-        .{ .mdi_area = mdi },
-        .{ .focus_frame = focus_frame },
-        .{ .graphics_view = view },
-        .{ .gpu_view = gpu },
-        .{ .wizard = wizard },
-        .{ .main_window = shell },
-    } });
-
-    win.setContent(.{ .box = root });
+    win.setContent(.{ .tab_widget = try win.tabWidget(bar, stack) });
     win.show();
     std.debug.print("gallery backend: {s}\n", .{zigui.backend.Impl.name});
     try app.run();
+}
+
+fn label(win: *Window, caption: [:0]const u8) !Widget {
+    return .{ .label = try win.label(.{ .text = caption }) };
+}
+
+/// One tab: its content in a scroll area, for small screens.
+fn tab(win: *Window, content: Widget) !Widget {
+    return .{ .scroll_area = try win.scrollArea(.{ .child = content }) };
+}
+
+fn fields(win: *Window) !Widget {
+    return tab(win, .{ .form = try win.form(.{ .rows = &.{
+        .{ .label = "&Text", .field = .{ .text_input = try win.textInput(.{ .placeholder = "TextInput" }) } },
+        .{ .label = "&Password", .field = .{ .text_input = try win.textInput(.{ .value = "secret", .echo = .password }) } },
+        .{ .label = "&Completion", .field = .{ .text_input = try win.textInput(.{ .placeholder = "Type a", .completions = &.{ "ant", "aardvark", "bear" } }) } },
+        .{ .label = "&Search", .field = .{ .search_field = try win.searchField(.{ .placeholder = "Search" }) } },
+        .{ .label = "Text &area", .field = .{ .text_area = try win.textArea(.{ .value = "Several\nlines" }) } },
+        .{ .label = "&Dropdown", .field = .{ .dropdown = try win.dropdown(.{ .items = &.{ "One", "Two" } }) } },
+        .{ .label = "&Editable", .field = .{ .dropdown = try win.dropdown(.{ .items = &.{ "Red", "Blue" }, .editable = true }) } },
+        .{ .label = "&Font", .field = .{ .font_combo = try win.fontComboBox(.{ .families = &.{ "Sans", "Serif", "Monospace" } }) } },
+        .{ .label = "Short&cut", .field = .{ .key_sequence = try win.keySequenceEdit(.{}) } },
+        .{ .label = "Radio", .field = .{ .radio_group = try win.radioGroup(.{ .items = &.{ "First", "Second" }, .selected = 0 }) } },
+        .{ .label = "", .field = .{ .checkbox = try win.checkbox(.{ .label = "Check&box", .checked = true }) } },
+        .{ .label = "", .field = .{ .toggle_switch = try win.toggleSwitch(.{ .label = "S&witch" }) } },
+    } }) });
+}
+
+fn buttons(win: *Window, bar: *zigui.TabBar) !Widget {
+    return tab(win, .{ .box = try win.box(.{ .children = &.{
+        .{ .button = try win.button(.{ .label = "&Button" }) },
+        .{ .button = try win.button(.{ .label = "&Default", .default = true }) },
+        .{ .tool_button = try win.toolButton(.{ .label = "Tool button" }) },
+        .{ .command_link = try win.commandLink(.{ .title = "Command link", .description = "With a longer description" }) },
+        .{ .delay_button = try win.delayButton(.{ .label = "Hold me" }) },
+        .{ .round_button = try win.roundButton(.{ .label = "R" }) },
+        .{ .tab_button = try win.tabButton(.{ .label = "Back to the first tab", .bar = bar, .index = 0 }) },
+        .{ .dialog_button_box = try win.dialogButtonBox(.{}) },
+    } }) });
+}
+
+fn values(win: *Window) !Widget {
+    const lcd = try win.lcdNumber(.{});
+    lcd.setValue(12.5);
+    return tab(win, .{ .form = try win.form(.{ .rows = &.{
+        .{ .label = "Slider", .field = .{ .slider = try win.slider(.{ .value = 30 }) } },
+        .{ .label = "Range", .field = .{ .range_slider = try win.rangeSlider(.{ .first = 20, .second = 70 }) } },
+        .{ .label = "Spin", .field = .{ .spin_box = try win.spinBox(.{ .value = 3 }) } },
+        .{ .label = "Decimal", .field = .{ .double_spin_box = try win.doubleSpinBox(.{ .value = 1.5 }) } },
+        .{ .label = "Progress", .field = .{ .progress_bar = try win.progressBar(.{ .value = 40 }) } },
+        .{ .label = "Working", .field = .{ .progress_bar = try win.progressBar(.{ .indeterminate = true }) } },
+        .{ .label = "Scroll bar", .field = .{ .scroll_bar = try win.scrollBar(.{ .orientation = .horizontal, .value = 50 }) } },
+        .{ .label = "Scroll mark", .field = .{ .scroll_indicator = try win.scrollIndicator(.{ .orientation = .horizontal, .position = 0.5 }) } },
+        .{ .label = "Dial", .field = .{ .dial = try win.dial(.{ .value = 40 }) } },
+        .{ .label = "LCD", .field = .{ .lcd_number = lcd } },
+        .{ .label = "Pages", .field = .{ .page_indicator = try win.pageIndicator(.{ .count = 3, .current = 1 }) } },
+        .{ .label = "Tumbler", .field = .{ .tumbler = try win.tumbler(.{ .items = &.{ "08", "09", "10", "11" }, .current = 1 }) } },
+        .{ .label = "Busy", .field = .{ .busy_indicator = try win.busyIndicator(.{ .running = true }) } },
+    } }) });
+}
+
+fn dates(win: *Window) !Widget {
+    return tab(win, .{ .box = try win.box(.{ .children = &.{
+        .{ .date_picker = try win.datePicker(.{ .year = 2026, .month = 3, .day = 14 }) },
+        .{ .time_picker = try win.timePicker(.{ .hour = 9, .minute = 30 }) },
+        .{ .date_time_picker = try win.dateTimePicker(.{ .year = 2026, .month = 3, .day = 14 }) },
+        .{ .calendar = try win.calendar(.{ .year = 2026, .month = 3, .day = 14 }) },
+        .{ .grid = try win.grid(.{ .cells = &.{
+            .{ .row = 0, .column = 1, .child = .{ .day_of_week_row = try win.dayOfWeekRow(.{}) } },
+            .{ .row = 1, .column = 0, .child = .{ .week_number_column = try win.weekNumberColumn(.{ .year = 2026, .month = 3 }) } },
+            .{ .row = 1, .column = 1, .child = .{ .month_grid = try win.monthGrid(.{ .year = 2026, .month = 3 }) } },
+        } }) },
+    } }) });
+}
+
+fn layout(win: *Window) !Widget {
+    const drawer = try win.drawer(.{ .child = try label(win, "Drawer") });
+    drawer.open();
+    return tab(win, .{ .box = try win.box(.{ .children = &.{
+        .{ .box = try win.box(.{ .orientation = .horizontal, .children = &.{
+            try label(win, "Left"),
+            .{ .spacer = try win.spacer(.{}) },
+            try label(win, "Right, after a spacer"),
+        } }) },
+        .{ .frame = try win.frame(.{ .child = try label(win, "Frame") }) },
+        .{ .group_box = try win.groupBox(.{ .title = "Group box", .checkable = true, .child = try label(win, "Content") }) },
+        .{ .pane = try win.pane(.{ .child = try label(win, "Pane") }) },
+        .{ .tool_box = try win.toolBox(.{ .titles = &.{ "Tool box A", "Tool box B" }, .pages = &.{ try label(win, "Page A"), try label(win, "Page B") } }) },
+        .{ .splitter = try win.splitter(.{ .first = try label(win, "Split 30%"), .second = try label(win, "Split 70%"), .position = 0.3 }) },
+        .{ .drawer = drawer },
+        .{ .page = try win.page(.{ .title = "Page", .content = try label(win, "Page content") }) },
+        .{ .stack_view = try win.stackView(try label(win, "Stack view")) },
+        .{ .swipe_view = try win.swipeView(&.{ try label(win, "Swipe view 1"), try label(win, "Swipe view 2") }) },
+        .{ .popup = try win.popup(.{ .child = try label(win, "Popup") }) },
+        .{ .wizard = try win.wizard(&.{ try label(win, "Wizard step 1"), try label(win, "Wizard step 2") }) },
+        .{ .size_grip = try win.sizeGrip(.{}) },
+    } }) });
+}
+
+fn data(app: *zigui.App, win: *Window) !Widget {
+    const animals = try win.stringListModel(&.{ "Ant", "Bear", "Cat" });
+    const table = try win.table(3, 2);
+    table.column_headers = &.{ "Animal", "Legs" };
+    for ([_][2][:0]const u8{ .{ "Ant", "6" }, .{ "Bear", "4" }, .{ "Bird", "2" } }, 0..) |cells, row| {
+        for (cells, 0..) |cell, column| table.setCell(row, column, cell);
+    }
+    const nodes: []const zigui.Tree.Node = &.{
+        .{ .text = "Mammals", .children = &.{ .{ .text = "Bear", .checkable = true }, .{ .text = "Cat" } } },
+        .{ .text = "Insects", .children = &.{.{ .text = "Ant" }} },
+    };
+    const browse = try win.tree(nodes);
+    browse.select(&.{0});
+    const undo = try app.undoStack();
+    try undo.push("Type");
+    try undo.push("Bold");
+    return tab(win, .{ .box = try win.box(.{ .children = &.{
+        .{ .list = try win.list(.{ .model = animals, .selected = 1 }) },
+        .{ .list = try win.list(.{ .model = animals, .check_rows = true }) },
+        .{ .table = table },
+        .{ .tree = try win.tree(nodes) },
+        .{ .column_view = try win.columnView(browse) },
+        .{ .undo_view = try win.undoView(undo) },
+    } }) });
+}
+
+fn text(win: *Window) !Widget {
+    const edit = try win.textEdit(.{ .value = "Bold and italic text" });
+    edit.setBold(0, 4);
+    edit.setItalic(9, 15);
+    return tab(win, .{ .box = try win.box(.{ .children = &.{
+        .{ .text_edit = edit },
+        .{ .text_browser = try win.textBrowser(.{ .html = "<h2>Text browser</h2><p>Some <b>bold</b> and <i>italic</i> text, and a <a href=\"https://ziglang.org\">link</a>.</p><ul><li>one</li><li>two</li></ul>" }) },
+    } }) });
+}
+
+fn graphics(app: *zigui.App, win: *Window) !Widget {
+    const scene = try app.graphicsScene();
+    try scene.add(.{ .kind = .rect, .x = 10, .y = 10, .w = 60, .h = 40 });
+    try scene.add(.{ .kind = .ellipse, .x = 90, .y = 10, .w = 60, .h = 40 });
+    try scene.add(.{ .kind = .line, .x = 10, .y = 70, .x2 = 150, .y2 = 100 });
+    try scene.add(.{ .kind = .text, .x = 20, .y = 22, .text = "Scene" });
+    const mdi = try win.mdiArea();
+    try mdi.addSubWindow("First", try label(win, "Sub-window 1"));
+    try mdi.addSubWindow("Second", try label(win, "Sub-window 2"));
+    mdi.cascade();
+    const band = try win.rubberBand(.{});
+    band.setGeometry(.{ .origin = .{ .x = 10, .y = 4 }, .size = .{ .width = 90, .height = 30 } });
+    band.show();
+    return tab(win, .{ .box = try win.box(.{ .children = &.{
+        .{ .graphics_view = try win.graphicsView(scene) },
+        .{ .mdi_area = mdi },
+        .{ .rubber_band = band },
+        .{ .focus_frame = try win.focusFrame() },
+        .{ .gpu_view = try win.gpuView(.{}) },
+    } }) });
+}
+
+fn shell(app: *zigui.App, win: *Window) !Widget {
+    const wrap = try app.action(.{ .text = "&Wrap lines", .checkable = true, .shortcut = "Ctrl+W" });
+    const items = try app.arena().dupe(zigui.MenuItem, &.{ .{ .text = "&Open" }, .{ .separator = true }, .{ .action = wrap } });
+    const window = try win.mainWindow(.{
+        .menu = try win.menuBar(&.{try win.menu(.{ .title = "&File", .items = items })}),
+        .toolbar = try win.toolBar(&.{
+            .{ .tool_button = try win.toolButton(.{ .label = "New" }) },
+            .{ .tool_button = try win.toolButton(.{ .label = "Save" }) },
+        }),
+        .central = try label(win, "Central widget"),
+        .status = try win.statusBar("Ready"),
+    });
+    const files = try win.dockWidget(.{ .title = "Files", .child = try label(win, "Dock") });
+    const outline = try win.dockWidget(.{ .title = "Outline", .child = try label(win, "Tabbed dock") });
+    try window.addDock(files);
+    try window.addDock(outline);
+    window.tabify(files, outline);
+    return tab(win, .{ .main_window = window });
 }
