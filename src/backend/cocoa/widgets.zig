@@ -25,6 +25,9 @@ const widgets = @This();
 
 pub const view_class = "ZigUIView";
 pub const target_class = "ZigUITarget";
+/// Takes text dropped on it, once it has a context.
+pub const label_class = "ZigUILabel";
+pub extern const NSPasteboardTypeString: Id;
 
 /// What the peers of one `App` share.
 pub const Env = struct {
@@ -459,6 +462,24 @@ fn buttonView(env: *Env, title: []const u8, button_type: u64, bezel: u64) Obj {
     return view;
 }
 
+/// The picture in a file, at the size of an icon.
+pub fn loadIcon(path: []const u8) Id {
+    if (path.len == 0) return null;
+    const image = send(Id, send(Id, o.class("NSImage"), "alloc", .{}), "initWithContentsOfFile:", .{o.string(path)}) orelse return null;
+    // Always so since macOS 10.6, which dropped the switch.
+    if (o.responds(image, "setScalesWhenResized:")) send(void, image, "setScalesWhenResized:", .{true});
+    send(void, image, "setSize:", .{o.Size{ .w = 16, .h = 16 }});
+    return send(Id, image, "autorelease", .{});
+}
+
+fn addIcon(view: Obj, path: []const u8, title: []const u8) void {
+    const image = loadIcon(path) orelse return;
+    const image_only = 1;
+    const image_left = 2;
+    send(void, view, "setImage:", .{image});
+    send(void, view, "setImagePosition:", .{@as(u64, if (title.len > 0) image_left else image_only)});
+}
+
 const bezel_rounded = 1;
 const bezel_square = 2;
 const bezel_circle = 7;
@@ -489,7 +510,7 @@ fn stateOf(view: Obj) bool {
 }
 
 fn labelView(env: *Env, text: []const u8) Obj {
-    const view = o.make("NSTextField");
+    const view = o.make(label_class);
     for ([_][*:0]const u8{ "setBezeled:", "setBordered:", "setDrawsBackground:", "setEditable:", "setSelectable:" }) |setter| {
         send(void, view, setter, .{false});
     }
@@ -632,6 +653,11 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
                 return p;
             };
             const p = control(env, parent, node, labelView(env, w.text));
+            if (w.on_drop != null) {
+                o.setContext(p.view, label_class, env);
+                const types = send(Id, o.class("NSArray"), "arrayWithObject:", .{NSPasteboardTypeString});
+                send(void, p.view, "registerForDraggedTypes:", .{types});
+            }
             // On Intel Macs right is 1 and center 2; on ARM it is the reverse.
             const arm = @import("builtin").cpu.arch == .aarch64;
             send(void, p.view, "setAlignment:", .{@as(u64, switch (w.h_align) {
@@ -644,9 +670,14 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
         .button => |w| {
             const p = button(env, parent, node, w.label, bezel_rounded);
             if (w.default) send(void, p.view, "setKeyEquivalent:", .{o.string("\r")});
+            addIcon(p.view, w.icon_path, w.label);
             return p;
         },
-        .tool_button => |w| return button(env, parent, node, w.label, bezel_rounded),
+        .tool_button => |w| {
+            const p = button(env, parent, node, w.label, bezel_rounded);
+            addIcon(p.view, w.icon_path, w.label);
+            return p;
+        },
         .round_button => |w| {
             const p = button(env, parent, node, w.label, bezel_circle);
             const size = measureText(env.font, w.label);
@@ -1668,6 +1699,11 @@ fn selectRow(table: Obj, row: ?usize) void {
 
 fn showList(p: *Peer, w: *extra.List) void {
     const table = p.inner.?;
+    if (w.model.icons.len > 0 and !hasChecks(w)) {
+        const column = send(Id, send(Id, table, "tableColumns", .{}), "lastObject", .{});
+        // The one stock cell with a picture beside its text.
+        if (!o.isKind(send(Id, column, "dataCell", .{}), "NSBrowserCell")) send(void, column, "setDataCell:", .{o.make("NSBrowserCell")});
+    }
     send(void, table, "reloadData", .{});
     if (w.mode == .none) return;
     const rows = send(Id, o.class("NSMutableIndexSet"), "indexSet", .{});
@@ -2144,7 +2180,13 @@ pub fn shouldEdit(env: *Env, table: Obj, column: Id, row: usize) bool {
 pub fn willDisplay(env: *Env, table: Obj, cell: Obj, column: Id, row: usize) void {
     const p = peerOf(env, table) orelse return;
     switch (p.node orelse return) {
-        .list => |w| if (hasChecks(w) and row < w.model.rowCount()) send(void, cell, "setTitle:", .{o.string(w.model.rowText(row))}),
+        .list => |w| if (hasChecks(w)) {
+            send(void, cell, "setTitle:", .{o.string(w.model.rowText(row))});
+        } else if (o.isKind(cell, "NSBrowserCell")) {
+            // Not a branch: no arrow at the end.
+            send(void, cell, "setLeaf:", .{true});
+            send(void, cell, "setImage:", .{loadIcon(w.model.iconPath(row))});
+        },
         .table => |w| {
             if (!o.isKind(cell, "NSTextFieldCell")) return;
             const at = tableRow(w, row) orelse return;

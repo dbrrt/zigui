@@ -100,6 +100,9 @@ pub const Peer = struct {
     /// The control inside a composite peer.
     inner: ?Hwnd = null,
     tip: ?Hwnd = null,
+    /// Picture on a button, freed with it.
+    image: ?*anyopaque = null,
+    image_is_icon: bool = false,
     /// Notifications are echoes of a push.
     busy: bool = false,
     shape: u64 = 0,
@@ -310,6 +313,7 @@ pub fn marginOf(node: Widget) u16 {
 /// Drops the peer with its window, and the widget's handle with the peer.
 pub fn release(p: *Peer) void {
     if (p.tip) |tip| _ = c.DestroyWindow(tip);
+    if (p.image) |image| freePicture(.{ .handle = image, .is_icon = p.image_is_icon });
     if (p.node) |node| {
         switch (node) {
             .radio_group => |w| @memset(w.option_natives, null),
@@ -374,8 +378,8 @@ fn build(env: *Env, parent: Hwnd, node: Widget) *Peer {
             setText(p, p.hwnd, w.text);
             return p;
         },
-        .button => |w| return button(env, parent, node, w.label, if (w.default) 1 else 0),
-        .tool_button => |w| return button(env, parent, node, w.label, 0x8000),
+        .button => |w| return withIcon(button(env, parent, node, w.label, if (w.default) 1 else 0), w.icon_path),
+        .tool_button => |w| return withIcon(button(env, parent, node, w.label, 0x8000), w.icon_path),
         .round_button => |w| return button(env, parent, node, w.label, 0),
         .tab_button => |w| return button(env, parent, node, w.label, 0),
         .menu => |w| return button(env, parent, node, w.title, 0x8000),
@@ -790,6 +794,34 @@ fn button(env: *Env, parent: Hwnd, node: Widget, caption: []const u8, style: u32
     return p;
 }
 
+const Picture = struct { handle: *anyopaque, is_icon: bool };
+
+/// Reads an .ico file at `size` pixels, or a .bmp file at its own size.
+fn loadPicture(env: *Env, path: []const u8, size: i32) ?Picture {
+    if (path.len == 0) return null;
+    const is_icon = std.ascii.endsWithIgnoreCase(path, ".ico");
+    const copy = wide(env.gpa, path);
+    defer freeWide(env.gpa, copy);
+    const from_file = 0x10;
+    const across = if (is_icon) size else 0;
+    return .{ .handle = c.LoadImageW(null, copy.ptr, @intFromBool(is_icon), across, across, from_file) orelse return null, .is_icon = is_icon };
+}
+
+fn freePicture(picture: Picture) void {
+    if (picture.is_icon) _ = DestroyIcon(picture.handle) else _ = c.DeleteObject(@ptrCast(picture.handle));
+}
+extern "user32" fn DestroyIcon(*anyopaque) callconv(.winapi) c.Bool;
+
+/// Version 6 of the common controls shows the picture beside the text.
+fn withIcon(p: *Peer, path: []const u8) *Peer {
+    const picture = loadPicture(p.env, path, p.env.px(16)) orelse return p;
+    p.image = picture.handle;
+    p.image_is_icon = picture.is_icon;
+    const set_image = 0xF7;
+    _ = send(p.hwnd, set_image, @intFromBool(picture.is_icon), @bitCast(@intFromPtr(picture.handle)));
+    return p;
+}
+
 fn checkbox(env: *Env, parent: Hwnd, node: Widget, caption: []const u8, checked: bool) *Peer {
     const p = button(env, parent, node, caption, bs_auto_checkbox);
     _ = send(p.hwnd, 0xF1, @intFromBool(checked), 0);
@@ -938,8 +970,10 @@ fn measureControl(p: *Peer, width: i32) c.Size {
         const b = if (w.description.len > 0) measureText(env, env.font, w.description, 0) else c.Size{};
         return .{ .cx = @max(a.cx, b.cx) + env.px(24), .cy = a.cy + b.cy + env.px(12) };
     }
-    if (c.GetWindowTextLengthW(p.hwnd) == 0) return .{};
-    return measurePart(env, p.hwnd);
+    if (c.GetWindowTextLengthW(p.hwnd) == 0) return if (p.image != null) .{ .cx = env.px(32), .cy = env.px(26) } else .{};
+    var size = measurePart(env, p.hwnd);
+    if (p.image != null) size.cx += env.px(20);
+    return size;
 }
 
 /// A button, caption or field without a peer of its own.
@@ -1530,10 +1564,14 @@ fn showList(p: *Peer, w: *extra.List) void {
     const rows = w.model.rowCount();
     var hasher: std.hash.Wyhash = .init(0);
     hasher.update(std.mem.asBytes(&rows));
-    for (0..rows) |i| hashText(&hasher, w.model.rowText(i));
+    for (0..rows) |i| {
+        hashText(&hasher, w.model.rowText(i));
+        hashText(&hasher, w.model.iconPath(i));
+    }
     if (changed(p, hasher.final())) {
         _ = send(p.hwnd, 0x1009, 0, 0);
         for (0..rows) |i| setItemText(p, i, 0, w.model.rowText(i), true);
+        showListIcons(p, w);
     }
     const checks = w.check_rows or w.radio_rows or w.switch_rows;
     for (0..rows) |i| {
@@ -1541,6 +1579,31 @@ fn showList(p: *Peer, w: *extra.List) void {
         if (checks) setItemState(p, i, if (i < w.row_checked.len and w.row_checked[i]) 0x2000 else 0x1000, lvis_check_mask);
     }
 }
+
+fn showListIcons(p: *Peer, w: *extra.List) void {
+    if (w.model.icons.len == 0) return;
+    const size = p.env.px(16);
+    const color32_masked = 0x21;
+    const images = ImageList_Create(size, size, color32_masked, 0, 8) orelse return;
+    for (0..w.model.rowCount()) |i| {
+        const none = -2;
+        var index: i32 = none;
+        if (loadPicture(p.env, w.model.iconPath(i), size)) |picture| {
+            defer freePicture(picture);
+            // The list keeps a copy.
+            index = if (picture.is_icon) ImageList_ReplaceIcon(images, -1, picture.handle) else ImageList_Add(images, picture.handle, null);
+            if (index < 0) index = none;
+        }
+        _ = sendPtr(p.hwnd, 0x104C, 0, &c.LvItem{ .mask = 2, .item = @intCast(i), .image = index });
+    }
+    const small = 1;
+    const old = send(p.hwnd, 0x1003, small, @bitCast(@intFromPtr(images)));
+    if (old != 0) _ = ImageList_Destroy(@ptrFromInt(@as(usize, @bitCast(old))));
+}
+extern "comctl32" fn ImageList_Create(i32, i32, u32, i32, i32) callconv(.winapi) ?*anyopaque;
+extern "comctl32" fn ImageList_ReplaceIcon(*anyopaque, i32, *anyopaque) callconv(.winapi) i32;
+extern "comctl32" fn ImageList_Add(*anyopaque, *anyopaque, ?*anyopaque) callconv(.winapi) i32;
+extern "comctl32" fn ImageList_Destroy(*anyopaque) callconv(.winapi) c.Bool;
 
 fn onListItem(p: *Peer, w: *extra.List, n: *const c.NmListView) void {
     const lvif_state = 8;

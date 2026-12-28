@@ -165,17 +165,17 @@ fn paperFrom(app: *App, panel: Id) ?[:0]const u8 {
     return if (paper.len > 0) app.arena().dupeZ(u8, paper) catch null else "Default";
 }
 
-extern const NSPasteboardTypeString: Id;
+const NSPasteboardTypeString = &widgets.NSPasteboardTypeString;
 
 pub fn setClipboard(_: *App, text: []const u8) void {
     const board = send(Id, o.class("NSPasteboard"), "generalPasteboard", .{});
-    const types = send(Id, o.class("NSArray"), "arrayWithObject:", .{NSPasteboardTypeString});
+    const types = send(Id, o.class("NSArray"), "arrayWithObject:", .{NSPasteboardTypeString.*});
     _ = send(i64, board, "declareTypes:owner:", .{ types, null });
-    _ = send(bool, board, "setString:forType:", .{ o.string(text), NSPasteboardTypeString });
+    _ = send(bool, board, "setString:forType:", .{ o.string(text), NSPasteboardTypeString.* });
 }
 
 pub fn getClipboard(app: *App) ?[]const u8 {
     const board = send(Id, o.class("NSPasteboard"), "generalPasteboard", .{});
-    const text = send(Id, board, "stringForType:", .{NSPasteboardTypeString}) orelse return "";
+    const text = send(Id, board, "stringForType:", .{NSPasteboardTypeString.*}) orelse return "";
     return app.arena().dupe(u8, o.slice(text)) catch null;
 }

@@ -66,6 +66,10 @@ pub fn define() void {
         .{ "scrollWheel:", &View.scrollWheel, "v@:@" },
         .{ "keyDown:", &View.keyDown, "v@:@" },
     });
+    o.subclass("NSTextField", widgets.label_class, &.{
+        .{ "draggingEntered:", &Label.draggingEntered, "Q@:@" },
+        .{ "performDragOperation:", &Label.performDragOperation, "c@:@" },
+    });
     o.subclass("NSWindow", window_class, &.{
         .{ "sendEvent:", &Win.sendEvent, "v@:@" },
         .{ "performKeyEquivalent:", &Win.performKeyEquivalent, "c@:@" },
@@ -77,6 +81,7 @@ pub fn define() void {
         .{ "tick:", &Target.tick, "v@:@" },
         .{ "rebuild:", &Target.rebuild, "v@:@" },
         .{ "quit:", &Target.quit, "v@:@" },
+        .{ "draggingSourceOperationMaskForLocal:", &Target.dragOperations, "Q@:c" },
         .{ "endModal:", &Target.endModal, "v@:@" },
         .{ "windowShouldClose:", &Target.windowShouldClose, "c@:@" },
         .{ "windowWillClose:", &Target.windowWillClose, "v@:@" },
@@ -196,6 +201,22 @@ const View = struct {
     }
 };
 
+const Label = struct {
+    const operation_copy = 1;
+
+    fn draggingEntered(_: Obj, _: Sel, _: Obj) callconv(.c) u64 {
+        return operation_copy;
+    }
+
+    fn performDragOperation(self: Obj, _: Sel, info: Obj) callconv(.c) i8 {
+        const env = o.getContext(Env, self, widgets.label_class) orelse return 0;
+        const p = widgets.peerOf(env, self) orelse return 0;
+        const text = send(Id, send(Id, info, "draggingPasteboard", .{}), "stringForType:", .{widgets.NSPasteboardTypeString}) orelse return 0;
+        p.node.?.label.drop(o.slice(text));
+        return 1;
+    }
+};
+
 const Win = struct {
     fn root(self: Obj) ?*Root {
         return o.getContext(Root, self, window_class);
@@ -274,6 +295,10 @@ const Target = struct {
         quit(self, null, null);
         const cancel = 0;
         return cancel;
+    }
+
+    fn dragOperations(_: Obj, _: Sel, _: i8) callconv(.c) u64 {
+        return Label.operation_copy;
     }
 
     fn endModal(_: Obj, _: Sel, from: Obj) callconv(.c) void {

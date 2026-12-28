@@ -226,6 +226,7 @@ const cases = [_]Case{
     .{ .name = "blocking dialogs", .run = blockingDialogs },
     .{ .name = "text views", .run = textViews },
     .{ .name = "platform", .run = platform },
+    .{ .name = "icons", .run = icons },
     .{ .name = "windows", .run = windows },
 };
 
@@ -1030,12 +1031,59 @@ fn platform(f: Fixture) !void {
     try expectEqual(null, splash.native);
 }
 
+extern fn fopen([*:0]const u8, [*:0]const u8) callconv(.c) ?*anyopaque;
+extern fn fwrite(*const anyopaque, usize, usize, *anyopaque) callconv(.c) usize;
+extern fn fclose(*anyopaque) callconv(.c) i32;
+extern fn remove([*:0]const u8) callconv(.c) i32;
+
+fn icons(f: Fixture) !void {
+    // A 16 × 16 bitmap with 24 bits a pixel.
+    const path = "zigui-test-icon.bmp";
+    const pixels = 16 * 16 * 3;
+    var file: [54 + pixels]u8 = @splat(0x60);
+    @memset(file[0..54], 0);
+    @memcpy(file[0..2], "BM");
+    std.mem.writeInt(u32, file[2..6], file.len, .little);
+    file[10] = 54;
+    file[14] = 40;
+    file[18] = 16;
+    file[22] = 16;
+    file[26] = 1;
+    file[28] = 24;
+    const out = fopen(path, "wb") orelse return error.NoFile;
+    _ = fwrite(&file, 1, file.len, out);
+    _ = fclose(out);
+    defer _ = remove(path);
+
+    const w = f.win;
+    const save = try w.button(.{ .label = "Save", .icon_path = path });
+    const bare = try w.button(.{ .label = "Save", .icon_path = "missing.bmp" });
+    const model = try w.stringListModel(&.{ "with", "without" });
+    try model.setIcons(&.{path});
+    const list = try w.list(.{ .model = model });
+    f.show(.{ .box = try w.box(.{ .children = &.{ .{ .button = save }, .{ .button = bare }, .{ .list = list } } }) });
+    const get_image = 0xF6;
+    try expect(send(peer(save), get_image, 0, 0) != 0);
+    try expectEqual(0, send(peer(bare), get_image, 0, 0));
+    for ([_]i32{ 0, -2 }, 0..) |image, row| {
+        var item: LvItem = .{ .mask = 2, .item = @intCast(row) };
+        _ = send(peer(list), 0x104B, 0, @bitCast(@intFromPtr(&item)));
+        try expectEqual(image, item.image);
+    }
+    const small = 1;
+    try expect(send(peer(list), 0x1002, small, 0) != 0);
+    // A second push replaces the pictures.
+    try model.setIcons(&.{ path, path });
+}
+
 fn windows(f: Fixture) !void {
-    const second = try f.app.createWindow(.{ .title = "second", .maximizable = false, .resizable = false });
+    const second = try f.app.createWindow(.{ .title = "second", .maximizable = false, .resizable = false, .stay_on_top = true });
     second.setContent(.{ .label = try second.label(.{ .text = "hello" }) });
     second.show();
     settle(20);
     const handle = peer(second);
+    const topmost = 0x8;
+    try expect(GetWindowLongPtrW(handle, -20) & topmost != 0);
     try expect(withText(handle, "hello") != null);
     second.setTitle("renamed");
     try expectEqualStrings("renamed", textOf(handle));

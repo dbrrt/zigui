@@ -392,7 +392,8 @@ pub const Context = struct {
         const root = try self.gpa.create(Root);
         root.* = .{ .env = env, .owner = .{ .window = win } };
         const use_default: i32 = std.math.minInt(i32);
-        const hwnd = c.CreateWindowExW(c.ex_control_parent, root_class, title.ptr, style, use_default, use_default, rect.width(), rect.height(), null, null, c.GetModuleHandleW(null), root) orelse {
+        const ex_style = c.ex_control_parent | if (options.stay_on_top) c.ex_topmost else 0;
+        const hwnd = c.CreateWindowExW(ex_style, root_class, title.ptr, style, use_default, use_default, rect.width(), rect.height(), null, null, c.GetModuleHandleW(null), root) orelse {
             self.gpa.destroy(root);
             return error.Win32CreateFailed;
         };

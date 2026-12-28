@@ -238,6 +238,7 @@ const cases = [_]Case{
     .{ .name = "blocking dialogs", .run = blockingDialogs },
     .{ .name = "text views", .run = textViews },
     .{ .name = "platform", .run = platform },
+    .{ .name = "icons and drops", .run = iconsAndDrops },
     .{ .name = "windows", .run = windows },
     .{ .name = "keys", .run = keys },
 };
@@ -1066,6 +1067,43 @@ fn platform(f: Fixture) !void {
     try expect(splash.native != null);
     splash.finish();
     try expectEqual(null, splash.native);
+}
+
+/// Stands in for the object AppKit describes a drop with.
+fn draggedBoard(_: Obj, _: o.Sel) callconv(.c) Id {
+    return send(Id, o.class("NSPasteboard"), "generalPasteboard", .{});
+}
+
+var dropped: [16]u8 = undefined;
+var dropped_len: usize = 0;
+fn onDrop(_: ?*anyopaque, text: []const u8) void {
+    dropped_len = @min(text.len, dropped.len);
+    @memcpy(dropped[0..dropped_len], text[0..dropped_len]);
+}
+
+const icon_file = "docs/screenshots/label.png";
+
+fn iconsAndDrops(f: Fixture) !void {
+    const w = f.win;
+    const save = try w.button(.{ .label = "Save", .icon_path = icon_file });
+    const model = try w.stringListModel(&.{ "with", "without" });
+    try model.setIcons(&.{icon_file});
+    const list = try w.list(.{ .model = model });
+    const target = try w.label(.{ .text = "drop here", .on_drop = onDrop });
+    f.show(.{ .box = try w.box(.{ .children = &.{ .{ .button = save }, .{ .list = list }, .{ .label = target } } }) });
+    try expect(send(Id, peer(save), "image", .{}) != null);
+    const table = tableIn(peer(list), 0);
+    const cell = send(Id, columnOf(table, 0), "dataCell", .{});
+    const delegate = send(Id, table, "delegate", .{});
+    for ([_]bool{ true, false }, 0..) |has, row| {
+        send(void, delegate, "tableView:willDisplayCell:forTableColumn:row:", .{ table, cell, columnOf(table, 0), @as(i64, @intCast(row)) });
+        try expectEqual(has, send(Id, cell, "image", .{}) != null);
+    }
+
+    try f.app.setClipboard("hello");
+    o.subclass("NSObject", "ZigUITestDrop", &.{.{ "draggingPasteboard", &draggedBoard, "@@:" }});
+    try expect(send(bool, peer(target), "performDragOperation:", .{o.make("ZigUITestDrop")}));
+    try expectEqualStrings("hello", dropped[0..dropped_len]);
 }
 
 fn hitGesture(_: ?*anyopaque, _: zigui.event.Gesture) void {

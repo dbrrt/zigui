@@ -32,6 +32,8 @@ pub const Kind = enum(u64) {
     other_down = 25,
     other_up = 26,
     other_dragged = 27,
+    magnify = 30,
+    swipe = 31,
     _,
 
     pub fn isKey(k: Kind) bool {
@@ -99,8 +101,37 @@ pub fn mouse(env: *Env, window: Obj, ev: Obj) bool {
         node.label.wheel(.{ .delta_x = notches(ev, "deltaX"), .delta_y = notches(ev, "deltaY") });
         return true;
     }
+    if (kind == .magnify or kind == .swipe) {
+        if (node != .label or node.label.on_gesture == null) return false;
+        node.label.gesture(if (kind == .swipe)
+            .{ .kind = .swipe, .delta_x = notches(ev, "deltaX"), .delta_y = notches(ev, "deltaY") }
+        else
+            .{ .kind = .pinch, .scale = 1 + send(f64, ev, "magnification", .{}) });
+        return true;
+    }
+    if (kind == .left_dragged and node == .label and node.label.drag_text.len > 0) {
+        // Until the drop, after which the release goes to nobody.
+        env.pressed = null;
+        dragText(peer, node.label.drag_text, ev);
+        return true;
+    }
     return pointer(peer, node, kind, ev);
 }
+
+fn dragText(p: *Peer, text: []const u8, ev: Obj) void {
+    const size = widgets.measureText(p.env.font, text);
+    const room: o.Size = .{ .w = @floatFromInt(size.cx), .h = @floatFromInt(size.cy) };
+    const image = send(Id, send(Id, send(Id, o.class("NSImage"), "alloc", .{}), "initWithSize:", .{room}), "autorelease", .{});
+    send(void, image, "lockFocus", .{});
+    send(void, o.string(text), "drawAtPoint:withAttributes:", .{ o.Point{}, widgets.attributes(p.env.font, widgets.nsColor(p.env.textColor())) });
+    send(void, image, "unlockFocus", .{});
+    const board = send(Id, o.class("NSPasteboard"), "pasteboardWithName:", .{NSDragPboard});
+    const types = send(Id, o.class("NSArray"), "arrayWithObject:", .{widgets.NSPasteboardTypeString});
+    _ = send(i64, board, "declareTypes:owner:", .{ types, null });
+    _ = send(bool, board, "setString:forType:", .{ o.string(text), widgets.NSPasteboardTypeString });
+    send(void, p.view, "dragImage:at:offset:event:pasteboard:source:slideBack:", .{ image, locate(p.view, ev), o.Size{}, ev, board, p.env.target, true });
+}
+extern const NSDragPboard: Id;
 
 fn notches(ev: Obj, axis: [*:0]const u8) i32 {
     const value = send(f64, ev, axis, .{});
@@ -407,6 +438,9 @@ fn build(env: *Env, menu: *extra.Menu, items: *std.ArrayList(*extra.MenuItem)) O
             send(void, entry, "setEnabled:", .{a.enabled});
             send(void, entry, "setState:", .{@as(i64, @intFromBool(a.checkable and a.checked))});
         }
+        const own_icon = item.icon_path.len > 0;
+        const icon = if (own_icon) item.icon_path else if (action) |a| a.icon_path else "";
+        if (widgets.loadIcon(icon)) |image| send(void, entry, "setImage:", .{image});
     }
     return native;
 }
