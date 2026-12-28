@@ -115,6 +115,25 @@ pub fn build(b: *std.Build) void {
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
+
+    // Drives real GTK widgets, so it needs a display and is not part of `test`.
+    const gtk_step = b.step("test-gtk4", "Run the GTK4 peer tests (needs a display)");
+    if (backend == .gtk4) {
+        const gtk_tests = b.addExecutable(.{
+            .name = "zigui-test-gtk4",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("tests/gtk4.zig"),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "zigui", .module = mod }},
+            }),
+        });
+        const run_gtk_tests = b.addRunArtifact(gtk_tests);
+        run_gtk_tests.has_side_effects = true;
+        gtk_step.dependOn(&run_gtk_tests.step);
+    } else {
+        gtk_step.dependOn(&b.addFail("test-gtk4 needs -Dbackend=gtk4").step);
+    }
 }
 
 fn hostBackend(target: std.Build.ResolvedTarget) Backend {
@@ -130,7 +149,7 @@ fn linkBackend(mod: *std.Build.Module, backend: Backend) void {
     switch (backend) {
         .gtk4 => {
             mod.link_libc = true;
-            for ([_][]const u8{ "gtk-4", "gobject-2.0", "gio-2.0", "glib-2.0", "cairo" }) |lib| {
+            for ([_][]const u8{ "gtk-4", "gobject-2.0", "gio-2.0", "glib-2.0", "cairo", "pango-1.0" }) |lib| {
                 const path = findSharedLibrary(mod.owner, lib) orelse {
                     std.log.err(
                         "gtk4 backend: no lib{s}.so found. Install the GTK4 runtime " ++

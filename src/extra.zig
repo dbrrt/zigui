@@ -5,6 +5,7 @@ const widget = @import("widget.zig");
 const backend = @import("backend/backend.zig");
 const model = @import("model.zig");
 const geometry = @import("geometry.zig");
+const App = @import("app.zig").App;
 
 pub const SizePolicy = kind.SizePolicy;
 pub const Align = kind.Align;
@@ -231,6 +232,11 @@ pub const ScrollBar = struct {
     pub fn setPage(self: *ScrollBar, page: f64) void {
         const span = self.max - self.min;
         self.page = std.math.clamp(page, 0, span);
+        if (self.native != null) {
+            self.suppress_change = true;
+            defer self.suppress_change = false;
+            backend.Impl.pushWidget(.{ .scroll_bar = self });
+        }
     }
 
     pub fn setValue(self: *ScrollBar, value: f64) void {
@@ -771,6 +777,7 @@ pub const ScrollIndicator = struct {
 
     pub fn setSize(self: *ScrollIndicator, size: f64) void {
         self.size = std.math.clamp(size, 0, 1);
+        if (self.native != null) backend.Impl.pushWidget(.{ .scroll_indicator = self });
     }
 };
 
@@ -1026,6 +1033,14 @@ pub const Stack = struct {
         }
     }
 
+    /// Follows a user action made elsewhere (a tab, a step button): moves the
+    /// native peer and fires `on_change`.
+    pub fn show(self: *Stack, index: usize) void {
+        if (index >= self.children.len or self.current == index) return;
+        self.setCurrent(index);
+        if (self.on_change) |handler| handler(self.ctx, index);
+    }
+
     pub fn notifyCurrent(self: *Stack, index: usize) void {
         if (self.suppress_change or index >= self.children.len or self.current == index) return;
         self.current = index;
@@ -1036,6 +1051,8 @@ pub const Stack = struct {
 pub const TabBar = struct {
     tabs: []const [:0]const u8 = &.{},
     current: usize = 0,
+    /// Pages shown by this bar, set by `Window.tabWidget`.
+    stack: ?*Stack = null,
     enabled: bool = true,
     tooltip: [:0]const u8 = "",
     focused: bool = false,
@@ -1062,6 +1079,7 @@ pub const TabBar = struct {
     pub fn setCurrent(self: *TabBar, index: usize) void {
         if (index >= self.tabs.len) return;
         self.current = index;
+        if (self.stack) |pages| pages.setCurrent(index);
         if (self.native != null) {
             self.suppress_change = true;
             defer self.suppress_change = false;
@@ -1073,6 +1091,7 @@ pub const TabBar = struct {
         if (!self.enabled) return;
         if (self.suppress_change or index >= self.tabs.len or self.current == index) return;
         self.current = index;
+        if (self.stack) |pages| pages.show(index);
         if (self.on_change) |handler| handler(self.ctx, index);
     }
 
@@ -1095,7 +1114,10 @@ pub const TabWidget = struct {
 
     pub fn select(self: *TabWidget, index: usize) void {
         self.bar.select(index);
-        self.stack.notifyCurrent(index);
+    }
+
+    pub fn setCurrent(self: *TabWidget, index: usize) void {
+        self.bar.setCurrent(index);
     }
 };
 
@@ -1245,6 +1267,8 @@ pub const List = struct {
     swipe_rows: bool = false,
     row_checked: []bool = &.{},
     swipe_open: ?usize = null,
+    /// Caption of the button a swiped row reveals.
+    swipe_label: [:0]const u8 = "Action",
     whats_this: [:0]const u8 = "",
     accessible_name: [:0]const u8 = "",
     accessible_role: AccessibleRole = .list,
@@ -1256,6 +1280,35 @@ pub const List = struct {
     pub const notifyFocus = Chrome(List).notifyFocus;
     pub const notifyKey = Chrome(List).notifyKey;
     pub const pointer = Chrome(List).pointer;
+
+    /// Re-reads the model. Rows keep their check state by position, and a
+    /// selection past the new end is dropped.
+    pub fn refresh(self: *List) void {
+        const rows = self.model.rowCount();
+        if (self.arena) |arena| {
+            if (rows != self.row_checked.len) {
+                const next = arena.alloc(bool, rows) catch return;
+                @memset(next, false);
+                const kept = @min(rows, self.row_checked.len);
+                @memcpy(next[0..kept], self.row_checked[0..kept]);
+                self.row_checked = next;
+            }
+            var many: std.ArrayList(usize) = .empty;
+            for (self.selected_many) |row| if (row < rows) many.append(arena, row) catch return;
+            self.selected_many = many.items;
+        }
+        if (self.selected) |row| if (row >= rows) {
+            self.selected = null;
+        };
+        if (self.swipe_open) |row| if (row >= rows) {
+            self.swipe_open = null;
+        };
+        self.push();
+    }
+
+    fn push(self: *List) void {
+        if (self.native != null) backend.Impl.pushWidget(.{ .list = self });
+    }
 
     pub fn setSelected(self: *List, index: usize) void {
         if (self.mode == .none) return;
@@ -1319,12 +1372,15 @@ pub const List = struct {
         if (!self.enabled or index >= self.row_checked.len) return;
         if (self.radio_rows) {
             if (!checked) return;
+            if (self.row_checked[index]) return;
             for (self.row_checked, 0..) |_, i| self.row_checked[i] = i == index;
+            self.push();
             if (self.on_toggle) |handler| handler(self.ctx, true);
             return;
         }
         if (self.row_checked[index] == checked) return;
         self.row_checked[index] = checked;
+        self.push();
         if (self.on_toggle) |handler| handler(self.ctx, checked);
     }
 
@@ -1334,8 +1390,9 @@ pub const List = struct {
     }
 
     pub fn swipe(self: *List, index: usize) void {
-        if (!self.swipe_rows) return;
+        if (!self.swipe_rows or index >= self.model.rowCount()) return;
         self.swipe_open = index;
+        self.push();
     }
 
     pub fn activateSwipe(self: *List) void {
@@ -1350,6 +1407,8 @@ pub const Table = struct {
     cells: [][:0]const u8 = &.{},
     column_headers: []const [:0]const u8 = &.{},
     row_headers: []const [:0]const u8 = &.{},
+    sort_column: ?usize = null,
+    sort_ascending: bool = true,
     filter_column: usize = 0,
     filter_text: [:0]const u8 = "",
     visible: []bool = &.{},
@@ -1388,6 +1447,10 @@ pub const Table = struct {
         if (self.native != null) backend.Impl.pushWidget(.{ .table = self });
     }
 
+    fn push(self: *Table) void {
+        if (self.native != null) backend.Impl.pushWidget(.{ .table = self });
+    }
+
     pub fn columnTitle(self: *const Table, column: usize) [:0]const u8 {
         if (column >= self.column_headers.len) return "";
         return self.column_headers[column];
@@ -1399,7 +1462,10 @@ pub const Table = struct {
     }
 
     pub fn sortBy(self: *Table, column: usize, ascending: bool) void {
-        if (column >= self.columns or self.rows < 2) return;
+        if (column >= self.columns) return;
+        self.sort_column = column;
+        self.sort_ascending = ascending;
+        defer self.push();
         var i: usize = 0;
         while (i < self.rows) : (i += 1) {
             var j: usize = i + 1;
@@ -1418,15 +1484,17 @@ pub const Table = struct {
         while (c < self.columns) : (c += 1) {
             const ia = a * self.columns + c;
             const ib = b * self.columns + c;
-            const tmp = self.cells[ia];
-            self.cells[ia] = self.cells[ib];
-            self.cells[ib] = tmp;
+            std.mem.swap([:0]const u8, &self.cells[ia], &self.cells[ib]);
+        }
+        if (a < self.visible.len and b < self.visible.len) {
+            std.mem.swap(bool, &self.visible[a], &self.visible[b]);
         }
     }
 
     pub fn setFilter(self: *Table, column: usize, text: [:0]const u8) void {
         self.filter_column = column;
         self.filter_text = text;
+        defer self.push();
         for (0..self.rows) |row| {
             if (row >= self.visible.len) break;
             if (text.len == 0) {
@@ -1457,6 +1525,12 @@ pub const Table = struct {
             }
         }
         self.selected_cells = try list.toOwnedSlice(arena);
+        self.push();
+    }
+
+    pub fn isSelected(self: *const Table, row: usize, column: usize) bool {
+        for (self.selected_cells) |c| if (c.row == row and c.column == column) return true;
+        return false;
     }
 
     pub fn beginEdit(self: *Table, row: usize, column: usize) void {
@@ -1536,15 +1610,51 @@ pub const Tree = struct {
         }
         const arena = self.arena orelse return;
         self.selected = arena.dupe(usize, path) catch return;
+        self.push();
         if (self.on_change) |handler| handler(self.ctx, self.selected);
     }
 
+    fn push(self: *Tree) void {
+        if (self.native != null) backend.Impl.pushWidget(.{ .tree = self });
+    }
+
+    fn setExpanded(self: *Tree, path: []const usize, expanded: bool) void {
+        const node = self.nodeAt(path) orelse return;
+        if (node.expanded == expanded) return;
+        node.expanded = expanded;
+        self.push();
+    }
+
+    /// Longest path the tree walks, in levels.
+    pub const max_depth = 32;
+
+    /// Path of the `row`-th visible node, written into `buf`. A backend draws
+    /// the tree as rows and uses this to get back to the node.
+    pub fn pathOfRow(self: *const Tree, row: usize, buf: *[max_depth]usize) ?[]const usize {
+        var left = row;
+        const len = walkRows(self.roots, &left, buf, 0) orelse return null;
+        return buf[0..len];
+    }
+
+    fn walkRows(nodes: []const Node, left: *usize, buf: *[max_depth]usize, depth: usize) ?usize {
+        if (depth >= max_depth) return null;
+        for (nodes, 0..) |node, i| {
+            buf[depth] = i;
+            if (left.* == 0) return depth + 1;
+            left.* -= 1;
+            if (node.expanded) {
+                if (walkRows(node.children, left, buf, depth + 1)) |len| return len;
+            }
+        }
+        return null;
+    }
+
     pub fn expand(self: *Tree, path: []const usize) void {
-        if (self.nodeAt(path)) |node| node.expanded = true;
+        self.setExpanded(path, true);
     }
 
     pub fn collapse(self: *Tree, path: []const usize) void {
-        if (self.nodeAt(path)) |node| node.expanded = false;
+        self.setExpanded(path, false);
     }
 
     pub fn visibleCount(self: *const Tree) usize {
@@ -1561,9 +1671,11 @@ pub const Tree = struct {
     }
 
     pub fn notifyChecked(self: *Tree, path: []const usize, checked: bool) void {
+        if (!self.enabled) return;
         const node = self.nodeAt(path) orelse return;
         if (!node.checkable or node.checked == checked) return;
         node.checked = checked;
+        self.push();
         if (self.on_toggle) |handler| handler(self.ctx, checked);
     }
 
@@ -1588,7 +1700,8 @@ pub const ColumnView = struct {
 
     pub fn select(self: *ColumnView, column: usize, index: usize) !void {
         const arena = self.arena orelse return error.NoAllocator;
-        var path_buf: [16]usize = undefined;
+        if (column >= Tree.max_depth) return;
+        var path_buf: [Tree.max_depth]usize = undefined;
         var len: usize = 0;
         var c: usize = 0;
         while (c < column and c < self.columns.len) : (c += 1) {
@@ -1614,6 +1727,7 @@ pub const ColumnView = struct {
             try next.append(arena, kids);
         }
         self.columns = try next.toOwnedSlice(arena);
+        if (self.native != null) backend.Impl.pushWidget(.{ .column_view = self });
     }
 };
 
@@ -1627,6 +1741,10 @@ pub const UndoView = struct {
     cursor: Cursor = .arrow,
 
     pub const setTooltip = Chrome(UndoView).setTooltip;
+
+    pub fn refresh(self: *UndoView) void {
+        if (self.native != null) backend.Impl.pushWidget(.{ .undo_view = self });
+    }
 };
 
 pub const Mapper = struct {
@@ -1664,16 +1782,47 @@ pub const Dialog = struct {
     content: ?widget.Widget = null,
     open_flag: bool = false,
     modal: bool = false,
+    /// Fires when the user dismisses the dialog. `close` stays quiet.
+    on_close: ?event.ClickHandler = null,
+    ctx: ?*anyopaque = null,
+    app: ?*App = null,
     native: ?*anyopaque = null,
+    host: widget.FocusHost = undefined,
 
     pub fn open(self: *Dialog) void {
+        // The content belongs to the dialog now, not to the window it was
+        // built from: a modal dialog must not block its own buttons.
+        self.host = .{ .ctx = self, .clear = clearHost, .set = setHost, .mark = markHost };
+        if (self.content) |content| widget.setHost(content, &self.host);
         self.open_flag = true;
         backend.Impl.showDialog(self);
     }
 
     pub fn close(self: *Dialog) void {
+        if (!self.open_flag) return;
         self.open_flag = false;
         backend.Impl.hideDialog(self);
+    }
+
+    /// The user dismissed the dialog from its own window controls.
+    pub fn notifyClosed(self: *Dialog) void {
+        if (!self.open_flag) return;
+        self.close();
+        if (self.on_close) |handler| handler(self.ctx);
+    }
+
+    fn clearHost(ctx: *anyopaque) void {
+        const self: *Dialog = @ptrCast(@alignCast(ctx));
+        if (self.content) |content| widget.clearFocus(content);
+    }
+
+    fn markHost(ctx: *anyopaque, node: widget.Widget) void {
+        clearHost(ctx);
+        widget.markFocus(node);
+    }
+
+    fn setHost(_: *anyopaque, node: widget.Widget) void {
+        widget.applyFocus(node);
     }
 };
 
@@ -1709,6 +1858,9 @@ pub const Wizard = struct {
     pages: []const widget.Widget = &.{},
     current: usize = 0,
     finished: bool = false,
+    on_change: ?event.SelectHandler = null,
+    on_finish: ?event.ClickHandler = null,
+    ctx: ?*anyopaque = null,
     tooltip: [:0]const u8 = "",
     native: ?*anyopaque = null,
     whats_this: [:0]const u8 = "",
@@ -1719,15 +1871,24 @@ pub const Wizard = struct {
     pub const setTooltip = Chrome(Wizard).setTooltip;
 
     pub fn next(self: *Wizard) void {
-        if (self.current + 1 < self.pages.len) self.current += 1;
+        if (self.current + 1 < self.pages.len) self.moveTo(self.current + 1);
+    }
+
+    fn moveTo(self: *Wizard, index: usize) void {
+        self.current = index;
+        if (self.native != null) backend.Impl.pushWidget(.{ .wizard = self });
+        if (self.on_change) |handler| handler(self.ctx, index);
     }
 
     pub fn back(self: *Wizard) void {
-        if (self.current > 0) self.current -= 1;
+        if (self.current > 0) self.moveTo(self.current - 1);
     }
 
     pub fn finish(self: *Wizard) void {
-        if (self.pages.len == 0 or self.current + 1 == self.pages.len) self.finished = true;
+        if (self.finished or self.current + 1 < self.pages.len) return;
+        self.finished = true;
+        if (self.native != null) backend.Impl.pushWidget(.{ .wizard = self });
+        if (self.on_finish) |handler| handler(self.ctx);
     }
 };
 
@@ -1798,6 +1959,7 @@ pub const ToolBar = struct {
 
     pub fn setWidth(self: *ToolBar, width: u32) void {
         self.width = width;
+        defer if (self.native != null) backend.Impl.pushWidget(.{ .tool_bar = self });
         const slot: u32 = 80;
         if (width == 0 or self.children.len == 0) {
             self.visible_count = self.children.len;
@@ -1842,6 +2004,13 @@ pub const StatusBar = struct {
         @memcpy(self.temp_buffer[0..len], text[0..len]);
         self.temp_buffer[len] = 0;
         self.temporary = self.temp_buffer[0..len :0];
+        if (self.native != null) backend.Impl.pushWidget(.{ .status_bar = self });
+    }
+
+    /// Drops the temporary message and shows the status text again.
+    pub fn clearMessage(self: *StatusBar) void {
+        self.temporary = "";
+        if (self.native != null) backend.Impl.pushWidget(.{ .status_bar = self });
     }
 
     pub fn currentText(self: *const StatusBar) [:0]const u8 {
@@ -1938,6 +2107,8 @@ pub const Page = struct {
 
 pub const StackView = struct {
     pages: []widget.Widget = &.{},
+    /// Set during `pop`: the page whose native peer the backend drops.
+    popped: ?widget.Widget = null,
     tooltip: [:0]const u8 = "",
     native: ?*anyopaque = null,
     arena: ?std.mem.Allocator = null,
@@ -1968,8 +2139,10 @@ pub const StackView = struct {
 
     pub fn pop(self: *StackView) void {
         if (self.pages.len <= 1) return;
+        self.popped = self.pages[self.pages.len - 1];
         self.pages = self.pages[0 .. self.pages.len - 1];
         if (self.native != null) backend.Impl.pushWidget(.{ .stack_view = self });
+        self.popped = null;
     }
 };
 
@@ -2061,12 +2234,14 @@ pub const MainWindow = struct {
         @memcpy(next[0..self.docks.len], self.docks);
         next[self.docks.len] = .{ .dock = dock };
         self.docks = next;
+        if (self.native != null) backend.Impl.pushWidget(.{ .main_window = self });
     }
 
     pub fn tabify(self: *MainWindow, a: *DockWidget, b: *DockWidget) void {
         for (self.docks) |*slot| {
             if (slot.dock == b) slot.tabbed_with = a;
         }
+        if (self.native != null) backend.Impl.pushWidget(.{ .main_window = self });
     }
 };
 
@@ -2125,11 +2300,13 @@ pub const TextEdit = struct {
     pub fn setBold(self: *TextEdit, start: usize, end: usize) void {
         self.bold_start = start;
         self.bold_end = end;
+        if (self.native != null) backend.Impl.pushWidget(.{ .text_edit = self });
     }
 
     pub fn setItalic(self: *TextEdit, start: usize, end: usize) void {
         self.italic_start = start;
         self.italic_end = end;
+        if (self.native != null) backend.Impl.pushWidget(.{ .text_edit = self });
     }
 
     pub fn boldSpan(self: *const TextEdit) struct { usize, usize } {
@@ -2250,9 +2427,10 @@ pub const WeekNumberColumn = struct {
 
     pub const setTooltip = Chrome(WeekNumberColumn).setTooltip;
 
+    /// ISO 8601 week of `day` in this month: weeks start on Monday and week
+    /// 1 is the one holding the year's first Thursday.
     pub fn weekNumber(self: *const WeekNumberColumn, day: u8) u8 {
-        _ = self;
-        return @intCast((day - 1) / 7 + 1);
+        return widget.isoWeek(self.year, self.month, day);
     }
 };
 
@@ -2260,13 +2438,19 @@ pub const SplashScreen = struct {
     image_path: [:0]const u8 = "",
     message: [:0]const u8 = "",
     visible: bool = false,
+    native: ?*anyopaque = null,
 
+    /// Presents the splash. Works before `App.run`, which is when a splash is
+    /// useful.
     pub fn show(self: *SplashScreen) void {
         self.visible = true;
+        backend.Impl.showSplash(self);
     }
 
     pub fn finish(self: *SplashScreen) void {
+        if (!self.visible) return;
         self.visible = false;
+        backend.Impl.hideSplash(self);
     }
 };
 
@@ -2300,14 +2484,17 @@ pub const RubberBand = struct {
 
     pub fn setGeometry(self: *RubberBand, rect: geometry.Rect) void {
         self.geometry = rect;
+        if (self.native != null) backend.Impl.pushWidget(.{ .rubber_band = self });
     }
 
     pub fn show(self: *RubberBand) void {
         self.visible = true;
+        if (self.native != null) backend.Impl.pushWidget(.{ .rubber_band = self });
     }
 
     pub fn hide(self: *RubberBand) void {
         self.visible = false;
+        if (self.native != null) backend.Impl.pushWidget(.{ .rubber_band = self });
     }
 };
 
@@ -2336,6 +2523,7 @@ pub const MdiArea = struct {
         @memcpy(next[0..self.windows.len], self.windows);
         next[self.windows.len] = .{ .title = title, .child = child };
         self.windows = next;
+        if (self.native != null) backend.Impl.pushWidget(.{ .mdi_area = self });
     }
 
     pub fn cascade(self: *MdiArea) void {
@@ -2343,6 +2531,7 @@ pub const MdiArea = struct {
             sub.x = @intCast(i * 24);
             sub.y = @intCast(i * 24);
         }
+        if (self.native != null) backend.Impl.pushWidget(.{ .mdi_area = self });
     }
 
     pub fn tile(self: *MdiArea) void {
@@ -2350,6 +2539,7 @@ pub const MdiArea = struct {
             sub.x = @intCast(i * 120);
             sub.y = 0;
         }
+        if (self.native != null) backend.Impl.pushWidget(.{ .mdi_area = self });
     }
 };
 
@@ -2366,6 +2556,7 @@ pub const FocusFrame = struct {
 
     pub fn track(self: *FocusFrame, node: widget.Widget) void {
         self.target = node;
+        if (self.native != null) backend.Impl.pushWidget(.{ .focus_frame = self });
     }
 };
 
@@ -2386,6 +2577,19 @@ pub const GraphicsItem = struct {
 pub const GraphicsScene = struct {
     items: []GraphicsItem = &.{},
     arena: ?std.mem.Allocator = null,
+    views: []const *GraphicsView = &.{},
+
+    pub fn addView(self: *GraphicsScene, view: *GraphicsView) !void {
+        const arena = self.arena orelse return error.NoAllocator;
+        const next = try arena.alloc(*GraphicsView, self.views.len + 1);
+        @memcpy(next[0..self.views.len], self.views);
+        next[self.views.len] = view;
+        self.views = next;
+    }
+
+    fn changed(self: *GraphicsScene) void {
+        for (self.views) |view| view.refresh();
+    }
 
     pub fn add(self: *GraphicsScene, item: GraphicsItem) !void {
         const arena = self.arena orelse return error.NoAllocator;
@@ -2393,6 +2597,7 @@ pub const GraphicsScene = struct {
         @memcpy(next[0..self.items.len], self.items);
         next[self.items.len] = item;
         self.items = next;
+        self.changed();
     }
 
     pub fn remove(self: *GraphicsScene, index: usize) void {
@@ -2402,6 +2607,7 @@ pub const GraphicsScene = struct {
         @memcpy(next[0..index], self.items[0..index]);
         @memcpy(next[index..], self.items[index + 1 ..]);
         self.items = next;
+        self.changed();
     }
 
     pub fn count(self: *const GraphicsScene) usize {
@@ -2423,13 +2629,19 @@ pub const GraphicsView = struct {
 
     pub const setTooltip = Chrome(GraphicsView).setTooltip;
 
+    pub fn refresh(self: *GraphicsView) void {
+        if (self.native != null) backend.Impl.pushWidget(.{ .graphics_view = self });
+    }
+
     pub fn setScale(self: *GraphicsView, scale: f64) void {
         self.scale = scale;
+        self.refresh();
     }
 
     pub fn setOffset(self: *GraphicsView, x: f64, y: f64) void {
         self.offset_x = x;
         self.offset_y = y;
+        self.refresh();
     }
 };
 

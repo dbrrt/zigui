@@ -19,7 +19,20 @@ pub const FocusHost = struct {
     clear: *const fn (*anyopaque) void,
     set: *const fn (*anyopaque, Widget) void,
     blocked: ?*const fn (*anyopaque) bool = null,
+    /// Records a focus change the native toolkit already made.
+    mark: ?*const fn (*anyopaque, Widget) void = null,
+    /// "What's this?" text for a pressed widget, while that mode is on.
+    help: ?*const fn (*anyopaque, Widget) ?[:0]const u8 = null,
 };
+
+/// Called by a backend when the user moved focus to `node`.
+pub fn nativeFocused(node: Widget) void {
+    if (focusedOf(node)) return;
+    if (hostOf(node)) |host| {
+        if (host.mark) |mark| return mark(host.ctx, node);
+    }
+    markFocus(node);
+}
 
 pub fn inputBlocked(host: ?*FocusHost) bool {
     const h = host orelse return false;
@@ -152,6 +165,8 @@ pub const Label = struct {
     h_policy: SizePolicy = .fixed,
     v_policy: SizePolicy = .fixed,
     context_menu: ?*extra.Menu = null,
+    /// Text handed over when the user drags this label. Empty: not a source.
+    drag_text: [:0]const u8 = "",
 
     /// Updates the displayed text. Safe to call before the widget is
     /// realized; the new text is picked up when the tree is built.
@@ -659,6 +674,7 @@ pub const Dropdown = struct {
     pub fn setSelected(self: *Dropdown, index: usize) void {
         if (index >= self.items.len) return;
         self.selected = index;
+        storeText(&self.text_buffer, &self.text, self.items[index]);
         if (self.native != null) {
             self.suppress_change = true;
             defer self.suppress_change = false;
@@ -668,19 +684,22 @@ pub const Dropdown = struct {
 
     pub fn notifySelected(self: *Dropdown, index: usize) void {
         if (!self.enabled) return;
-        if (self.suppress_change or index >= self.items.len or self.selected == index) return;
+        if (self.suppress_change or index >= self.items.len) return;
+        // An edited caption is a different value even on the same row.
+        const edited = self.editable and !std.mem.eql(u8, self.text, self.items[index]);
+        if (self.selected == index and !edited) return;
         self.selected = index;
+        storeText(&self.text_buffer, &self.text, self.items[index]);
         if (self.on_change) |handler| handler(self.ctx, index);
     }
 
     /// Simulates a user choosing item `index`.
     pub fn select(self: *Dropdown, index: usize) void {
         self.notifySelected(index);
-        if (index < self.items.len) storeText(&self.text_buffer, &self.text, self.items[index]);
     }
 
     pub fn typeText(self: *Dropdown, text: []const u8) void {
-        if (!self.enabled or !self.editable) return;
+        if (!self.enabled or !self.editable or self.suppress_change) return;
         if (std.mem.eql(u8, self.text, text)) return;
         storeText(&self.text_buffer, &self.text, text);
         if (self.on_change) |handler| handler(self.ctx, self.selected);
@@ -1132,6 +1151,12 @@ pub const Form = struct {
     }
 };
 
+pub fn whatsThisOf(node: Widget) [:0]const u8 {
+    return switch (node) {
+        inline else => |w| if (@hasField(@TypeOf(w.*), "whats_this")) w.whats_this else "",
+    };
+}
+
 pub fn nativeOf(node: Widget) ?*anyopaque {
     return switch (node) {
         inline else => |w| w.native,
@@ -1199,7 +1224,7 @@ pub fn forEachChild(node: Widget, ctx: anytype, comptime visit: fn (@TypeOf(ctx)
     }
 }
 
-fn isContainer(node: Widget) bool {
+pub fn isContainer(node: Widget) bool {
     return switch (node) {
         .box, .form, .grid, .frame, .group_box, .pane, .stack, .tab_widget, .tool_box, .splitter, .scroll_area, .tool_bar, .dock, .drawer, .page, .stack_view, .swipe_view, .popup, .mdi_area, .main_window, .wizard => true,
         else => false,
@@ -1223,12 +1248,17 @@ pub fn clearFocus(node: Widget) void {
     }
 }
 
-pub fn applyFocus(node: Widget) void {
+/// Records focus without moving the native focus.
+pub fn markFocus(node: Widget) void {
     switch (node) {
         inline else => |w| {
             if (@hasDecl(@TypeOf(w.*), "notifyFocus")) w.notifyFocus(true);
         },
     }
+}
+
+pub fn applyFocus(node: Widget) void {
+    markFocus(node);
     if (nativeOf(node)) |native| backend.Impl.grabFocus(native);
 }
 
@@ -1368,7 +1398,69 @@ fn clipText(text: []const u8, max_length: usize) []const u8 {
 pub fn mnemonicOf(caption: []const u8) ?u8 {
     var i: usize = 0;
     while (i + 1 < caption.len) : (i += 1) {
-        if (caption[i] == '&' and caption[i + 1] != '&') return std.ascii.toLower(caption[i + 1]);
+        if (caption[i] != '&') continue;
+        // "&&" is a literal ampersand, and so is the one in "Tom & Jerry".
+        if (std.ascii.isAlphanumeric(caption[i + 1])) return std.ascii.toLower(caption[i + 1]);
+        if (caption[i + 1] == '&') i += 1;
     }
     return null;
+}
+
+/// Rewrites `&` mnemonics for a native toolkit: `marker` goes before the
+/// mnemonic letter (GTK wants `_`), or null strips it. `&&` becomes `&`.
+/// Output longer than `buf` is cut at a character boundary.
+pub fn nativeCaption(buf: []u8, caption: []const u8, marker: ?u8) [:0]const u8 {
+    var n: usize = 0;
+    var i: usize = 0;
+    var marked = false;
+    while (i < caption.len) {
+        const len = std.unicode.utf8ByteSequenceLength(caption[i]) catch 1;
+        const end = @min(i + len, caption.len);
+        if (n + (end - i) + 2 > buf.len) break;
+        if (caption[i] == '&' and i + 1 < caption.len) {
+            if (caption[i + 1] == '&') {
+                buf[n] = '&';
+                n += 1;
+                i += 2;
+                continue;
+            }
+            if (std.ascii.isAlphanumeric(caption[i + 1])) {
+                if (marker) |m| if (!marked) {
+                    buf[n] = m;
+                    n += 1;
+                };
+                marked = true;
+                i += 1;
+                continue;
+            }
+        }
+        if (marker) |m| if (caption[i] == m) {
+            buf[n] = m;
+            n += 1;
+        };
+        @memcpy(buf[n..][0 .. end - i], caption[i..end]);
+        n += end - i;
+        i = end;
+    }
+    buf[n] = 0;
+    return buf[0..n :0];
+}
+
+/// Day of the week, Monday = 1 through Sunday = 7.
+pub fn weekday(year: u16, month: u8, day: u8) u8 {
+    const offsets = [_]u32{ 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+    const y: u32 = if (month < 3) @as(u32, year) -| 1 else year;
+    const sunday_based = (y + y / 4 - y / 100 + y / 400 + offsets[month - 1] + day) % 7;
+    return if (sunday_based == 0) 7 else @intCast(sunday_based);
+}
+
+/// ISO 8601 week number.
+pub fn isoWeek(year: u16, month: u8, day: u8) u8 {
+    var ordinal: i32 = day;
+    var m: u8 = 1;
+    while (m < month) : (m += 1) ordinal += daysInMonth(year, m);
+    const week = @divFloor(ordinal - weekday(year, month, day) + 10, 7);
+    if (week < 1) return isoWeek(year - 1, 12, 31);
+    if (week == 53 and weekday(year, 12, 31) < 4) return 1;
+    return @intCast(week);
 }

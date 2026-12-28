@@ -115,4 +115,5 @@ pub const backend = @import("backend/backend.zig");
 test {
     std.testing.refAllDecls(@This());
     _ = @import("tests.zig");
+    _ = @import("markup.zig");
 }

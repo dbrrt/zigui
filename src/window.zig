@@ -22,6 +22,7 @@ pub const Window = struct {
     scale: f64 = 1,
     icon: [:0]const u8 = "",
     whats_this_mode: bool = false,
+    focus_frame: ?*extra.FocusFrame = null,
 
     pub const CloseHandler = *const fn (win: *Window) bool;
 
@@ -43,12 +44,16 @@ pub const Window = struct {
     pub fn setContent(self: *Window, root: widget.Widget) void {
         self.ensureHost();
         widget.setHost(root, &self.focus_host);
+        const previous = self.content;
         self.content = root;
+        if (self.native != null) backend.Impl.setWindowContent(self, previous);
     }
 
-    /// Marks the window to be presented when the app's event loop starts.
+    /// Presents the window: when the app's event loop starts, or right away
+    /// if it is already running.
     pub fn show(self: *Window) void {
         self.visible = true;
+        backend.Impl.presentWindow(self);
     }
 
     pub fn setTabOrder(self: *Window, order: []const widget.Widget) !void {
@@ -59,7 +64,52 @@ pub const Window = struct {
         if (!widget.enabledOf(node)) return;
         self.clearFocus();
         widget.applyFocus(node);
+        self.markFocused(node);
+    }
+
+    fn markFocused(self: *Window, node: widget.Widget) void {
         self.focused = node;
+        if (self.focus_frame) |frame_widget| frame_widget.track(node);
+    }
+
+    /// The native toolkit moved focus to `node`. Same bookkeeping as `focus`
+    /// without asking the toolkit to move it again.
+    pub fn notifyFocused(self: *Window, node: widget.Widget) void {
+        if (widget.focusedOf(node)) return;
+        self.clearFocus();
+        widget.markFocus(node);
+        self.markFocused(node);
+    }
+
+    /// Help text for `node` while "What's this?" mode is on. Reading it ends
+    /// the mode, like the single click it stands for.
+    pub fn takeWhatsThis(self: *Window, node: widget.Widget) ?[:0]const u8 {
+        if (!self.whats_this_mode) return null;
+        self.whats_this_mode = false;
+        const text = widget.whatsThisOf(node);
+        return if (text.len == 0) null else text;
+    }
+
+    /// Runs the `Action` whose shortcut is `key`, if a menu in this window
+    /// holds one. Returns whether it did.
+    pub fn triggerShortcut(self: *Window, key: event.Key) bool {
+        if (!key.pressed) return false;
+        const root = self.content orelse return false;
+        const found = findAction(root, key) orelse return false;
+        if (!found.enabled or self.app.modalBlocked()) return false;
+        found.trigger();
+        return true;
+    }
+
+    /// Clicks the `.cancel` button, which is what Escape does.
+    pub fn activateCancel(self: *Window) bool {
+        const cancel_button = self.findButton(false, true) orelse return false;
+        cancel_button.click();
+        return true;
+    }
+
+    pub fn defaultButton(self: *Window) ?*widget.Button {
+        return self.findButton(true, false);
     }
 
     pub fn clearFocus(self: *Window) void {
@@ -98,6 +148,7 @@ pub const Window = struct {
             self.tab();
             return;
         }
+        if (self.triggerShortcut(key)) return;
         if (key.pressed and key.code == event.key_return) {
             if (self.findButton(true, false)) |default_button| {
                 default_button.click();
@@ -105,10 +156,7 @@ pub const Window = struct {
             }
         }
         if (key.pressed and key.code == event.key_escape) {
-            if (self.findButton(false, true)) |cancel_button| {
-                cancel_button.click();
-                return;
-            }
+            if (self.activateCancel()) return;
         }
         if (key.pressed and key.alt and key.text.len > 0) {
             if (self.activateMnemonic(key.text[0])) return;
@@ -457,6 +505,8 @@ pub const Window = struct {
     }
 
     pub fn tabWidget(self: *Window, bar: *extra.TabBar, stack_widget: *extra.Stack) !*extra.TabWidget {
+        bar.stack = stack_widget;
+        if (bar.current < stack_widget.children.len) stack_widget.current = bar.current;
         return self.create(extra.TabWidget, .{ .bar = bar, .stack = stack_widget });
     }
 
@@ -503,7 +553,9 @@ pub const Window = struct {
         copy.arena = self.app.arena();
         copy.row_checked = try self.app.arena().alloc(bool, copy.model.rowCount());
         @memset(copy.row_checked, false);
-        return self.create(extra.List, copy);
+        const created = try self.create(extra.List, copy);
+        try copy.model.addView(viewOf(extra.List, created));
+        return created;
     }
 
     pub fn table(self: *Window, rows: usize, columns: usize) !*extra.Table {
@@ -536,7 +588,9 @@ pub const Window = struct {
     }
 
     pub fn undoView(self: *Window, undo_stack: *model.UndoStack) !*extra.UndoView {
-        return self.create(extra.UndoView, .{ .stack = undo_stack });
+        const created = try self.create(extra.UndoView, .{ .stack = undo_stack });
+        try undo_stack.addView(viewOf(extra.UndoView, created));
+        return created;
     }
 
     pub fn dialogButtonBox(self: *Window, opts: extra.DialogButtonBox) !*extra.DialogButtonBox {
@@ -666,11 +720,15 @@ pub const Window = struct {
     }
 
     pub fn focusFrame(self: *Window) !*extra.FocusFrame {
-        return self.create(extra.FocusFrame, .{});
+        const created = try self.create(extra.FocusFrame, .{});
+        self.focus_frame = created;
+        return created;
     }
 
     pub fn graphicsView(self: *Window, scene: *extra.GraphicsScene) !*extra.GraphicsView {
-        return self.create(extra.GraphicsView, .{ .scene = scene });
+        const created = try self.create(extra.GraphicsView, .{ .scene = scene });
+        try scene.addView(created);
+        return created;
     }
 
     pub fn gpuView(self: *Window, opts: extra.GpuView) !*extra.GpuView {
@@ -712,6 +770,8 @@ pub const Window = struct {
             .clear = clearFocusHost,
             .set = setFocusHost,
             .blocked = blockedHost,
+            .mark = markFocusHost,
+            .help = helpHost,
         };
         self.focus_host_ready = true;
     }
@@ -725,6 +785,44 @@ pub const Window = struct {
     }
 };
 
+fn viewOf(comptime T: type, ptr: *T) model.View {
+    return .{ .ctx = ptr, .refresh = struct {
+        fn refresh(ctx: *anyopaque) void {
+            const self: *T = @ptrCast(@alignCast(ctx));
+            self.refresh();
+        }
+    }.refresh };
+}
+
+fn findAction(node: widget.Widget, key: event.Key) ?*model.Action {
+    switch (node) {
+        .menu_bar => |bar| {
+            for (bar.menus) |item| if (findMenuAction(item, key)) |found| return found;
+            return null;
+        },
+        .menu => |item| return findMenuAction(item, key),
+        else => {},
+    }
+    const Ctx = struct {
+        key: event.Key,
+        found: ?*model.Action = null,
+        fn visit(self: *@This(), child: widget.Widget) void {
+            if (self.found == null) self.found = findAction(child, self.key);
+        }
+    };
+    var ctx = Ctx{ .key = key };
+    widget.forEachChild(node, &ctx, Ctx.visit);
+    return ctx.found;
+}
+
+fn findMenuAction(menu_widget: *extra.Menu, key: event.Key) ?*model.Action {
+    for (menu_widget.items) |item| {
+        if (item.action) |action| if (event.matchesChord(key, action.shortcut)) return action;
+        if (item.submenu) |sub| if (findMenuAction(sub, key)) |found| return found;
+    }
+    return null;
+}
+
 fn clearFocusHost(ctx: *anyopaque) void {
     const win: *Window = @ptrCast(@alignCast(ctx));
     win.clearFocus();
@@ -733,6 +831,16 @@ fn clearFocusHost(ctx: *anyopaque) void {
 fn setFocusHost(ctx: *anyopaque, node: widget.Widget) void {
     const win: *Window = @ptrCast(@alignCast(ctx));
     win.focus(node);
+}
+
+fn markFocusHost(ctx: *anyopaque, node: widget.Widget) void {
+    const win: *Window = @ptrCast(@alignCast(ctx));
+    win.notifyFocused(node);
+}
+
+fn helpHost(ctx: *anyopaque, node: widget.Widget) ?[:0]const u8 {
+    const win: *Window = @ptrCast(@alignCast(ctx));
+    return win.takeWhatsThis(node);
 }
 
 fn blockedHost(ctx: *anyopaque) bool {

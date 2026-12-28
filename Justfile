@@ -33,11 +33,11 @@ hello:
 
 # Format all Zig sources in place
 fmt:
-    zig fmt build.zig build.zig.zon src examples
+    zig fmt build.zig build.zig.zon src examples tests
 
 # Verify formatting without rewriting files
 fmt-check:
-    zig fmt --check build.zig build.zig.zon src examples
+    zig fmt --check build.zig build.zig.zon src examples tests
 
 # Run the widget gallery
 gallery:

@@ -1,3 +1,5 @@
+const std = @import("std");
+
 /// Callback invoked when a button is activated. `ctx` is the user pointer
 /// stored on the widget.
 pub const ClickHandler = *const fn (ctx: ?*anyopaque) void;
@@ -109,3 +111,47 @@ pub const key_escape: u32 = 0xff1b;
 pub const key_return: u32 = 0xff0d;
 pub const key_space: u32 = 0x20;
 pub const key_backspace: u32 = 0xff08;
+
+/// Writes a key press as a chord such as `"Ctrl+Shift+S"`, the format used by
+/// `Action.shortcut` and `KeySequenceEdit.sequence`. Returns null for a key
+/// that cannot end a chord, such as Shift on its own.
+pub fn formatChord(key: Key, buf: []u8) ?[]const u8 {
+    var name_buf: [4]u8 = undefined;
+    const key_name: []const u8 = switch (key.code) {
+        0x20 => "Space",
+        0x21...0x7e => blk: {
+            name_buf[0] = std.ascii.toUpper(@intCast(key.code));
+            break :blk name_buf[0..1];
+        },
+        key_backspace => "Backspace",
+        key_tab => "Tab",
+        key_return => "Return",
+        key_escape => "Esc",
+        0xff50 => "Home",
+        0xff51 => "Left",
+        0xff52 => "Up",
+        0xff53 => "Right",
+        0xff54 => "Down",
+        0xff55 => "PageUp",
+        0xff56 => "PageDown",
+        0xff57 => "End",
+        0xff63 => "Insert",
+        0xffff => "Delete",
+        0xffbe...0xffc9 => std.fmt.bufPrint(&name_buf, "F{d}", .{key.code - 0xffbd}) catch return null,
+        else => return null,
+    };
+    return std.fmt.bufPrint(buf, "{s}{s}{s}{s}", .{
+        if (key.ctrl) "Ctrl+" else "",
+        if (key.alt) "Alt+" else "",
+        if (key.shift) "Shift+" else "",
+        key_name,
+    }) catch null;
+}
+
+/// True when `key` is the chord written in `sequence`, ignoring letter case.
+pub fn matchesChord(key: Key, sequence: []const u8) bool {
+    if (sequence.len == 0) return false;
+    var buf: [48]u8 = undefined;
+    const chord = formatChord(key, &buf) orelse return false;
+    return std.ascii.eqlIgnoreCase(chord, sequence);
+}

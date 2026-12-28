@@ -373,26 +373,69 @@ pub fn setWindowIcon(win: *Window, icon: [:0]const u8) void {
     _ = win;
     _ = icon;
 }
-pub fn setClipboard(text: []const u8) void {
+pub fn presentWindow(win: *Window) void {
+    _ = win;
+}
+pub fn setWindowContent(win: *Window, _: ?widget.Widget) void {
+    _ = win;
+}
+pub fn showSplash(splash: *extra.SplashScreen) void {
+    _ = splash;
+}
+pub fn hideSplash(splash: *extra.SplashScreen) void {
+    _ = splash;
+}
+pub fn setClipboard(app: *App, text: []const u8) void {
+    _ = app;
     _ = text;
 }
 pub fn getClipboard(app: *App) ?[]const u8 {
     _ = app;
     return null;
 }
-pub fn setPalette(palette: model.Palette) void {
-    _ = palette;
-}
-pub fn messageBox(kind_tag: kind.MessageKind, text: []const u8) kind.DialogButton {
-    _ = kind_tag;
-    _ = text;
-    return .ok;
-}
-pub fn inputText(prompt: []const u8) ?[]const u8 {
+pub fn inputInt(app: *App, prompt: []const u8) ?i32 {
+    _ = app;
     _ = prompt;
     return null;
 }
-pub fn fileDialog(mode: kind.FileDialogMode) ?[:0]const u8 {
+pub fn inputItem(app: *App, items: []const [:0]const u8) ?usize {
+    _ = app;
+    _ = items;
+    return null;
+}
+pub fn colorDialog(app: *App) ?model.Color {
+    _ = app;
+    return null;
+}
+pub fn fontDialog(app: *App) ?model.FontChoice {
+    _ = app;
+    return null;
+}
+pub fn printDialog(app: *App) ?[:0]const u8 {
+    _ = app;
+    return null;
+}
+pub fn pageSetupDialog(app: *App) ?[:0]const u8 {
+    _ = app;
+    return null;
+}
+pub fn setPalette(app: *App, palette: model.Palette) void {
+    _ = app;
+    _ = palette;
+}
+pub fn messageBox(app: *App, kind_tag: kind.MessageKind, text: []const u8) kind.DialogButton {
+    _ = app;
+    _ = kind_tag;
+    _ = text;
+    return .cancel;
+}
+pub fn inputText(app: *App, prompt: []const u8) ?[]const u8 {
+    _ = app;
+    _ = prompt;
+    return null;
+}
+pub fn fileDialog(app: *App, mode: kind.FileDialogMode) ?[:0]const u8 {
+    _ = app;
     _ = mode;
     return null;
 }

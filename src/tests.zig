@@ -1428,7 +1428,7 @@ test "waves 108-150 text, platform, graphics, and closeout" {
     try std.testing.expectEqual(31, month.dayCount());
     const dow = try win.dayOfWeekRow(.{});
     const weeks = try win.weekNumberColumn(.{ .year = 2026, .month = 3 });
-    try std.testing.expectEqual(1, weeks.weekNumber(1));
+    try std.testing.expectEqual(9, weeks.weekNumber(1));
     _ = dow;
 
     var splash: zigui.SplashScreen = .{ .image_path = "splash.png", .message = "Loading" };
@@ -1664,4 +1664,231 @@ test "setFocus works on every focusable widget added after wave 015" {
     try std.testing.expect(dial.focused and !spin.focused);
     search.setFocus();
     try std.testing.expect(search.focused and !dial.focused);
+}
+
+fn countHit(ctx: ?*anyopaque) void {
+    const n: *u32 = @ptrCast(@alignCast(ctx.?));
+    n.* += 1;
+}
+
+fn countIndex(ctx: ?*anyopaque, _: usize) void {
+    countHit(ctx);
+}
+
+test "a modal dialog blocks its parent but not its own buttons" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    var outside: u32 = 0;
+    var inside: u32 = 0;
+    var dismissed: u32 = 0;
+    const parent = try win.button(.{ .label = "Parent", .on_click = countHit, .ctx = &outside });
+    const accept = try win.button(.{ .label = "Accept", .on_click = countHit, .ctx = &inside });
+    win.setContent(.{ .button = parent });
+    const dialog = try app.createDialog("Modal", .{ .box = try win.box(.{ .children = &.{.{ .button = accept }} }) });
+    dialog.modal = true;
+    dialog.on_close = countHit;
+    dialog.ctx = &dismissed;
+    dialog.open();
+    parent.click();
+    accept.click();
+    try std.testing.expectEqual(0, outside);
+    try std.testing.expectEqual(1, inside);
+    accept.setFocus();
+    try std.testing.expect(accept.focused);
+
+    dialog.close();
+    try std.testing.expectEqual(0, dismissed);
+    parent.click();
+    try std.testing.expectEqual(1, outside);
+    dialog.open();
+    dialog.notifyClosed();
+    dialog.notifyClosed();
+    try std.testing.expectEqual(1, dismissed);
+    try std.testing.expect(!dialog.open_flag);
+}
+
+test "a tab bar moves the pages it is paired with" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    const a: zigui.Widget = .{ .label = try win.label(.{ .text = "a" }) };
+    const b: zigui.Widget = .{ .label = try win.label(.{ .text = "b" }) };
+    var changes: u32 = 0;
+    const bar = try win.tabBar(.{ .tabs = &.{ "A", "B" }, .on_change = countIndex, .ctx = &changes });
+    const pages = try win.stack(.{ .children = &.{ a, b } });
+    const tabs = try win.tabWidget(bar, pages);
+    bar.select(1);
+    try std.testing.expectEqual(1, pages.current);
+    try std.testing.expectEqual(1, changes);
+    tabs.setCurrent(0);
+    try std.testing.expectEqual(0, pages.current);
+    try std.testing.expectEqual(1, changes);
+    bar.setEnabled(false);
+    tabs.select(1);
+    try std.testing.expectEqual(0, pages.current);
+}
+
+test "views follow their model" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    const rows = try win.stringListModel(&.{ "a", "b", "c" });
+    const list = try win.list(.{ .model = rows, .check_rows = true });
+    list.select(2);
+    list.toggleRow(0);
+    try rows.setRows(&.{ "x", "y" });
+    try std.testing.expectEqual(null, list.selected);
+    try std.testing.expectEqual(2, list.row_checked.len);
+    try std.testing.expect(list.row_checked[0]);
+    try rows.setRows(&.{ "x", "y", "z", "w" });
+    list.toggleRow(3);
+    try std.testing.expect(list.row_checked[3]);
+
+    const undo = try app.undoStack();
+    _ = try win.undoView(undo);
+    try undo.push("one");
+    try undo.push("two");
+    try undo.push("three");
+    undo.moveTo(1);
+    try std.testing.expectEqualStrings("one", undo.currentText());
+    undo.moveTo(99);
+    try std.testing.expectEqualStrings("three", undo.currentText());
+}
+
+test "sorting a filtered table keeps the matching rows visible" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    const table = try win.table(3, 1);
+    table.setCell(0, 0, "pear");
+    table.setCell(1, 0, "banana");
+    table.setCell(2, 0, "mango");
+    table.setFilter(0, "an");
+    table.sortBy(0, true);
+    for (0..3) |row| {
+        const matches = std.mem.indexOf(u8, table.cell(row, 0), "an") != null;
+        try std.testing.expectEqual(matches, table.rowVisible(row));
+    }
+}
+
+test "tree rows map back to node paths" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    const tree = try win.tree(&.{
+        .{ .text = "a", .children = &.{ .{ .text = "a0" }, .{ .text = "a1" } } },
+        .{ .text = "b" },
+    });
+    var buf: [zigui.Tree.max_depth]usize = undefined;
+    try std.testing.expectEqualSlices(usize, &.{ 0, 1 }, tree.pathOfRow(2, &buf).?);
+    try std.testing.expectEqualSlices(usize, &.{1}, tree.pathOfRow(3, &buf).?);
+    try std.testing.expectEqual(null, tree.pathOfRow(4, &buf));
+    tree.collapse(&.{0});
+    try std.testing.expectEqualSlices(usize, &.{1}, tree.pathOfRow(1, &buf).?);
+}
+
+test "action shortcuts run from the window" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    var saves: u32 = 0;
+    const save = try app.action(.{ .text = "Save", .shortcut = "Ctrl+S", .on_trigger = countHit, .ctx = &saves });
+    var inner = [_]zigui.MenuItem{.{ .text = "Save", .action = save }};
+    const sub = try win.menu(.{ .title = "More", .items = &inner });
+    var outer = [_]zigui.MenuItem{.{ .text = "More", .submenu = sub }};
+    const menu = try win.menu(.{ .title = "File", .items = &outer });
+    win.setContent(.{ .menu_bar = try win.menuBar(&.{menu}) });
+    win.sendKey(.{ .code = 's', .text = "s", .pressed = true, .ctrl = true });
+    win.sendKey(.{ .code = 's', .text = "s", .pressed = true });
+    win.sendKey(.{ .code = 's', .text = "s", .pressed = true, .ctrl = true, .shift = true });
+    try std.testing.expectEqual(1, saves);
+    save.setEnabled(false);
+    win.sendKey(.{ .code = 's', .text = "s", .pressed = true, .ctrl = true });
+    try std.testing.expectEqual(1, saves);
+
+    const wrap = try app.action(.{ .text = "Wrap", .checkable = true });
+    wrap.trigger();
+    try std.testing.expect(wrap.checked);
+    wrap.trigger();
+    try std.testing.expect(!wrap.checked);
+}
+
+test "captions translate mnemonics and keep plain ampersands" {
+    const w = zigui.widget;
+    var buf: [32]u8 = undefined;
+    try std.testing.expectEqualStrings("_Save", w.nativeCaption(&buf, "&Save", '_'));
+    try std.testing.expectEqualStrings("Save", w.nativeCaption(&buf, "&Save", null));
+    try std.testing.expectEqualStrings("Tom & Jerry", w.nativeCaption(&buf, "Tom & Jerry", '_'));
+    try std.testing.expectEqualStrings("R&D a__b", w.nativeCaption(&buf, "R&&D a_b", '_'));
+    try std.testing.expectEqual(null, w.mnemonicOf("Tom & Jerry"));
+    try std.testing.expectEqual(null, w.mnemonicOf("R&&D"));
+    try std.testing.expectEqual('x', w.mnemonicOf("E&xit").?);
+}
+
+test "chords, weekdays and ISO weeks" {
+    const e = zigui.event;
+    var buf: [32]u8 = undefined;
+    try std.testing.expectEqualStrings("Ctrl+Shift+S", e.formatChord(.{ .code = 'S', .pressed = true, .ctrl = true, .shift = true }, &buf).?);
+    try std.testing.expectEqualStrings("Alt+F4", e.formatChord(.{ .code = 0xffc1, .pressed = true, .alt = true }, &buf).?);
+    try std.testing.expectEqual(null, e.formatChord(.{ .code = 0xffe1, .pressed = true, .shift = true }, &buf));
+    try std.testing.expectEqual(7, zigui.widget.weekday(2026, 3, 1));
+    try std.testing.expectEqual(4, zigui.widget.weekday(1970, 1, 1));
+    // Year boundaries, where a naive week count goes wrong.
+    try std.testing.expectEqual(53, zigui.widget.isoWeek(2021, 1, 1));
+    try std.testing.expectEqual(1, zigui.widget.isoWeek(2024, 12, 30));
+    try std.testing.expectEqual(53, zigui.widget.isoWeek(2026, 12, 31));
+}
+
+test "editable dropdown keeps text and selection together" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    var hits: u32 = 0;
+    const menu = try win.dropdown(.{ .items = &.{ "one", "two" }, .editable = true, .on_change = countIndex, .ctx = &hits });
+    menu.setSelected(1);
+    try std.testing.expectEqualStrings("two", menu.text);
+    menu.typeText("other");
+    menu.select(1);
+    try std.testing.expectEqualStrings("two", menu.text);
+    try std.testing.expectEqual(2, hits);
+    menu.select(1);
+    try std.testing.expectEqual(2, hits);
+}
+
+test "wizard, focus frame, status and what's this" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+    const win = try app.createWindow(.{});
+    var done: u32 = 0;
+    const a = try win.button(.{ .label = "a", .whats_this = "Explains a" });
+    const b = try win.button(.{ .label = "b" });
+    const wizard = try win.wizard(&.{ .{ .button = a }, .{ .button = b } });
+    wizard.on_finish = countHit;
+    wizard.ctx = &done;
+    wizard.finish();
+    try std.testing.expectEqual(0, done);
+    wizard.next();
+    wizard.finish();
+    wizard.finish();
+    try std.testing.expectEqual(1, done);
+
+    const frame = try win.focusFrame();
+    win.setContent(.{ .wizard = wizard });
+    b.setFocus();
+    try std.testing.expect(frame.target.?.button == b);
+    win.notifyFocused(.{ .button = a });
+    try std.testing.expect(a.focused and !b.focused);
+    try std.testing.expect(frame.target.?.button == a);
+
+    try std.testing.expectEqual(null, win.takeWhatsThis(.{ .button = a }));
+    win.whats_this_mode = true;
+    try std.testing.expectEqualStrings("Explains a", win.takeWhatsThis(.{ .button = a }).?);
+    try std.testing.expect(!win.whats_this_mode);
+
+    const status = try win.statusBar("ready");
+    status.showMessage("saving");
+    try std.testing.expectEqualStrings("saving", status.currentText());
+    status.clearMessage();
+    try std.testing.expectEqualStrings("ready", status.currentText());
 }
