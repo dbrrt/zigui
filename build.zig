@@ -93,6 +93,8 @@ pub fn build(b: *std.Build) void {
     for (examples) |example| {
         const exe = b.addExecutable(.{
             .name = b.fmt("zigui-{s}", .{example.name}),
+            // Read for Windows targets only.
+            .win32_manifest = b.path("examples/windows.manifest"),
             .root_module = b.createModule(.{
                 .root_source_file = b.path(b.fmt("examples/{s}.zig", .{example.name})),
                 .target = target,
@@ -169,9 +171,9 @@ fn linkBackend(mod: *std.Build.Module, backend: Backend) void {
         },
         .win32 => {
             mod.link_libc = true;
-            mod.linkSystemLibrary("user32", .{});
-            mod.linkSystemLibrary("gdi32", .{});
-            mod.linkSystemLibrary("kernel32", .{});
+            for ([_][]const u8{ "user32", "gdi32", "kernel32", "comctl32", "comdlg32", "shell32", "ole32" }) |lib| {
+                mod.linkSystemLibrary(lib, .{});
+            }
         },
         else => {},
     }
