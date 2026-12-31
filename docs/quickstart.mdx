@@ -1,0 +1,127 @@
+---
+title: Quick start
+description: Add zigui to a Zig 0.16.0 project and run your first native window and headless test.
+icon: rocket
+---
+
+`zigui` targets **Zig 0.16.0**.
+
+## Install
+
+<Steps>
+  <Step title="Fetch the package">
+    Add `zigui` to your `build.zig.zon`:
+
+    ```bash
+    zig fetch --save git+https://github.com/dbrrt/zigui.git
+    ```
+
+    If you are working against a local checkout, point to it directly in `build.zig.zon` with `.zigui = .{ .path = "../zigui" }`.
+  </Step>
+  <Step title="Import the module in build.zig">
+    Wire the `zigui` module into your executable:
+
+    ```zig build.zig
+    const zigui_dep = b.dependency("zigui", .{
+        .target = target,
+        .optimize = optimize,
+    });
+    exe.root_module.addImport("zigui", zigui_dep.module("zigui"));
+    ```
+
+    Pass `.backend = .headless` (or `.gtk4`, `.win32`, `.cocoa`) in the dependency options if you want to override the default `auto` backend.
+  </Step>
+  <Step title="Create an App and Window">
+    Use the factory methods on `Window` to allocate widgets and attach the root with `win.setContent(...)`:
+
+    ```zig src/main.zig
+    const std = @import("std");
+    const zigui = @import("zigui");
+
+    pub fn main() !void {
+        var debug_alloc: std.heap.DebugAllocator(.{}) = .init;
+        defer _ = debug_alloc.deinit();
+
+        const app = try zigui.App.create(debug_alloc.allocator(), .{
+            .id = "com.example.demo",
+        });
+        defer app.destroy();
+
+        const win = try app.createWindow(.{
+            .title = "My App",
+            .size = .{ .width = 400, .height = 240 },
+        });
+
+        win.setContent(.{ .box = try win.box(.{
+            .orientation = .vertical,
+            .spacing = 12,
+            .children = &.{
+                .{ .label = try win.label(.{ .text = "Welcome to zigui" }) },
+                .{ .button = try win.button(.{ .label = "Continue", .default = true }) },
+            },
+        }) });
+        win.show();
+        try app.run();
+    }
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  On Windows, include an application manifest requesting Common Controls v6 (see `examples/windows.manifest` in the repository). Without it, Win32 omits placeholders, button icons, and animated progress bars.
+</Note>
+
+## Run from a repository clone
+
+Clone the repository and run the headless test suite or any native example:
+
+<CodeGroup>
+```bash Run headless tests
+zig build test
+```
+```bash Run form demo
+zig build run
+```
+```bash Run widget gallery
+zig build run-gallery
+```
+```bash Run counter demo
+zig build run-counter
+```
+```bash Run hello demo
+zig build run-hello
+```
+</CodeGroup>
+
+## Write a headless test
+
+Because every interactive widget exposes simulation methods (`click`, `typeText`, `toggle`, `select`, `slide`, `pick`) that share the same notification path as native backends, UI flows can be tested in milliseconds without opening a window:
+
+```zig
+test "button updates label" {
+    const app = try zigui.App.create(std.testing.allocator, .{});
+    defer app.destroy();
+
+    const win = try app.createWindow(.{ .title = "Test" });
+    const status = try win.label(.{ .text = "idle" });
+    const btn = try win.button(.{
+        .label = "Go",
+        .ctx = status,
+        .on_click = struct {
+            fn handle(ctx: ?*anyopaque) void {
+                const lbl: *zigui.Label = @ptrCast(@alignCast(ctx.?));
+                lbl.setText("done");
+            }
+        }.handle,
+    });
+
+    win.setContent(.{ .box = try win.box(.{
+        .children = &.{ .{ .label = status }, .{ .button = btn } },
+    }) });
+    win.show();
+    try app.run();
+
+    btn.click();
+    try std.testing.expectEqualStrings("done", status.text);
+}
+```

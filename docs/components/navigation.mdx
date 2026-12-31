@@ -1,0 +1,141 @@
+---
+title: Navigation & Flow
+description: Drawers, pages, navigation stacks, swipe views, multi-step wizards, and popups.
+icon: compass
+---
+
+Higher-level navigation containers and overlays modeled on Qt Quick Controls and `QWizard`.
+
+## Drawer
+
+<Badge>Qt: Drawer</Badge>
+
+Slide-over navigation panel toggled with `open()` and `close()`.
+
+<Frame caption="Open Drawer holding navigation buttons">
+  ![Drawer widget](/screenshots/drawer.png)
+</Frame>
+
+```zig
+const drawer = try win.drawer(.{
+    .child = .{ .box = nav_items },
+});
+drawer.open();
+drawer.close();
+```
+
+**Key fields & methods:** `.child`, `.open_flag`, `open()`, `close()`.
+
+---
+
+## Page
+
+<Badge>Qt: Page</Badge>
+
+Structured view with a `.title` (or custom `.header`), main `.content`, and `.footer`.
+
+<Frame caption="Page with title, body content, and footer action button">
+  ![Page widget](/screenshots/page.png)
+</Frame>
+
+```zig
+const account = try win.page(.{
+    .title = "Account Settings",
+    .content = .{ .label = try win.label(.{ .text = "Manage your profile, notifications, and keys." }) },
+    .footer = .{ .button = try win.button(.{ .label = "Save changes", .default = true }) },
+});
+```
+
+**Key fields & methods:** `.title`, `.header`, `.content`, `.footer`.
+
+---
+
+## StackView
+
+<Badge>Qt: StackView</Badge>
+
+Push/pop navigation stack for drill-down flows. Always retains at least the initial root page.
+
+<Frame caption="StackView showing the pushed detail page">
+  ![StackView widget](/screenshots/stack_view.png)
+</Frame>
+
+```zig
+const nav = try win.stackView(.{ .label = try win.label(.{ .text = "Home" }) });
+try nav.push(.{ .label = try win.label(.{ .text = "Detail View (depth 2)" }) });
+const count = nav.depth(); // 2
+nav.pop();                 // back to Home
+```
+
+**Key fields & methods:** `push(widget)`, `pop()`, `depth()`, `current()`.
+
+---
+
+## SwipeView
+
+<Badge>Qt: SwipeView</Badge>
+
+Horizontal paged container navigated programmatically with `setCurrent` or via `swipe(delta)`.
+
+<Frame caption="SwipeView displaying the second slide">
+  ![SwipeView widget](/screenshots/swipe_view.png)
+</Frame>
+
+```zig
+const slides = try win.swipeView(&.{
+    .{ .label = try win.label(.{ .text = "Slide 1: Welcome" }) },
+    .{ .label = try win.label(.{ .text = "Slide 2: Native Controls" }) },
+    .{ .label = try win.label(.{ .text = "Slide 3: Headless Tests" }) },
+});
+slides.setCurrent(1);
+slides.swipe(1); // advances to Slide 3
+```
+
+**Key fields & methods:** `.children`, `.current`, `.on_change`, `setCurrent(index)`, `swipe(delta)`.
+
+---
+
+## Wizard
+
+<Badge>Qt: QWizard / QWizardPage</Badge>
+
+Multi-step assistant with Back, Next, and Finish controls over a slice of page widgets.
+
+<Frame caption="Wizard showing Step 1 of 3 with navigation buttons">
+  ![Wizard widget](/screenshots/wizard.png)
+</Frame>
+
+```zig
+const wiz = try win.wizard(&.{
+    .{ .label = try win.label(.{ .text = "Step 1 of 3 — Choose installation folder" }) },
+    .{ .label = try win.label(.{ .text = "Step 2 of 3 — Select components" }) },
+    .{ .label = try win.label(.{ .text = "Step 3 of 3 — Complete" }) },
+});
+wiz.next();
+wiz.back();
+wiz.finish();
+```
+
+**Key fields & methods:** `.pages`, `.current`, `.finished`, `.on_finish`, `next()`, `back()`, `finish()`.
+
+---
+
+## Popup
+
+<Badge>Qt: Popup / Overlay</Badge>
+
+Transient floating popover opened and dismissed with `open()` and `close()`.
+
+<Frame caption="Open Popup displaying popover content">
+  ![Popup widget](/screenshots/popup.png)
+</Frame>
+
+```zig
+const pop = try win.popup(.{
+    .child = .{ .box = popover_body },
+});
+pop.open();
+pop.close();
+```
+
+**Key fields & methods:** `.child`, `.open_flag`, `open()`, `close()`.

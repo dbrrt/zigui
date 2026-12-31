@@ -1,0 +1,320 @@
+---
+title: Layouts & Containers
+description: Boxes, forms, grids, spacers, frames, group boxes, panes, stacks, tabs, toolboxes, splitters, scroll areas, and size grips.
+icon: layout-grid
+---
+
+Layout managers and grouping containers for composing widget trees. Containers support `.margin` / `.spacing` and propagate the window's `FocusHost` to their children automatically.
+
+## Box
+
+<Badge>Qt: QHBoxLayout / QVBoxLayout / QBoxLayout</Badge>
+
+Arranges children linearly in `.horizontal` or `.vertical` orientation with `.spacing` and `.margin`. Supports dynamic mutation after realization with `append` and `remove`.
+
+<Frame caption="Horizontal Box with three buttons">
+  ![Box layout widget](/screenshots/box.png)
+</Frame>
+
+```zig
+const row = try win.box(.{
+    .orientation = .horizontal,
+    .spacing = 10,
+    .children = &.{
+        .{ .button = try win.button(.{ .label = "One" }) },
+        .{ .button = try win.button(.{ .label = "Two" }) },
+        .{ .button = try win.button(.{ .label = "Three" }) },
+    },
+});
+try row.append(.{ .button = try win.button(.{ .label = "Four" }) });
+row.remove(0);
+```
+
+**Key fields & methods:** `.orientation`, `.spacing`, `.margin`, `.children`, `append(child)`, `remove(index)`.
+
+---
+
+## Form
+
+<Badge>Qt: QFormLayout</Badge>
+
+Two-column caption/field layout that keeps captions aligned beside inputs. Rows with `.span = true` span both columns. Supports dynamic `append` and `remove`.
+
+<Frame caption="Form layout with labeled rows and a full-width spanning row">
+  ![Form layout widget](/screenshots/form_layout.png)
+</Frame>
+
+```zig
+const form = try win.form(.{ .rows = &.{
+    .{ .label = "Name", .field = .{ .text_input = try win.textInput(.{ .value = "Ada Lovelace" }) } },
+    .{ .label = "Role", .field = .{ .dropdown = try win.dropdown(.{ .items = &.{ "Engineer", "Designer", "Maintainer" } }) } },
+    .{ .label = "", .span = true, .field = .{ .checkbox = try win.checkbox(.{ .label = "Full-width spanning row", .checked = true }) } },
+} });
+```
+
+**Key fields & methods:** `.rows`, `.row_spacing`, `.column_spacing`, `.margin`, `append(row)`, `remove(index)`.
+
+---
+
+## Grid
+
+<Badge>Qt: QGridLayout</Badge>
+
+Two-dimensional layout placing each `Grid.Cell` at `(row, column)` with optional `row_span` and `column_span`.
+
+<Frame caption="Grid layout with a two-column spanning button">
+  ![Grid layout widget](/screenshots/grid.png)
+</Frame>
+
+```zig
+const grid = try win.grid(.{
+    .row_spacing = 8,
+    .column_spacing = 8,
+    .cells = &.{
+        .{ .row = 0, .column = 0, .child = .{ .button = try win.button(.{ .label = "(0, 0)" }) } },
+        .{ .row = 0, .column = 1, .child = .{ .button = try win.button(.{ .label = "(0, 1)" }) } },
+        .{ .row = 1, .column = 0, .column_span = 2, .child = .{ .button = try win.button(.{ .label = "Spans 2 columns" }) } },
+    },
+});
+```
+
+---
+
+## Spacer
+
+<Badge>Qt: QSpacerItem</Badge>
+
+Expanding empty space used inside a `Box` or `Grid` to push sibling controls apart.
+
+<Frame caption="Spacer pushing Left and Right buttons to opposite edges">
+  ![Spacer widget](/screenshots/spacer.png)
+</Frame>
+
+```zig
+const bar = try win.box(.{
+    .orientation = .horizontal,
+    .children = &.{
+        .{ .button = try win.button(.{ .label = "Left" }) },
+        .{ .spacer = try win.spacer(.{}) },
+        .{ .button = try win.button(.{ .label = "Right" }) },
+    },
+});
+```
+
+---
+
+## Frame
+
+<Badge>Qt: QFrame / Frame</Badge>
+
+Bordered visual wrapper around a single `.child` widget.
+
+<Frame caption="Bordered Frame wrapping a label">
+  ![Frame widget](/screenshots/frame.png)
+</Frame>
+
+```zig
+const boxed = try win.frame(.{
+    .child = .{ .label = try win.label(.{ .text = "Content inside a bordered Frame" }) },
+});
+```
+
+---
+
+## GroupBox
+
+<Badge>Qt: QGroupBox / GroupBox</Badge>
+
+Titled container with an optional checkbox in its title bar (`.checkable = true`) that toggles `.checked` and fires `.on_toggle`.
+
+<Frame caption="Checkable GroupBox titled Network Proxy">
+  ![GroupBox widget](/screenshots/group_box.png)
+</Frame>
+
+```zig
+const proxy = try win.groupBox(.{
+    .title = "Network Proxy",
+    .checkable = true,
+    .checked = true,
+    .child = .{ .box = proxy_fields },
+});
+proxy.toggle();
+```
+
+**Key fields & methods:** `.title`, `.checkable`, `.checked`, `.child`, `.on_toggle`, `setChecked(bool)`, `toggle()`.
+
+---
+
+## Pane
+
+<Badge>Qt: Pane</Badge>
+
+Padded surface container applying uniform `.padding` around its `.child`.
+
+<Frame caption="Pane container with uniform padding">
+  ![Pane widget](/screenshots/pane.png)
+</Frame>
+
+```zig
+const surface = try win.pane(.{
+    .padding = 14,
+    .child = .{ .label = try win.label(.{ .text = "Padded surface inside a Pane" }) },
+});
+```
+
+---
+
+## Stack
+
+<Badge>Qt: QStackedWidget / QStackedLayout</Badge>
+
+Displays one child at a time from `.children`, selected by `.current`.
+
+<Frame caption="Stack displaying its active page">
+  ![Stack widget](/screenshots/stack.png)
+</Frame>
+
+```zig
+const pages = try win.stack(.{
+    .current = 1,
+    .children = &.{
+        .{ .label = try win.label(.{ .text = "Page 0" }) },
+        .{ .frame = try win.frame(.{ .child = .{ .label = try win.label(.{ .text = "Active Stack Page (index 1)" }) } }) },
+    },
+});
+pages.setCurrent(0);
+```
+
+**Key fields & methods:** `.children`, `.current`, `.on_change`, `setCurrent(index)`, `show(index)`.
+
+---
+
+## TabBar
+
+<Badge>Qt: QTabBar / TabBar</Badge>
+
+Row of selectable tab titles that can stand alone or drive a `Stack` via `TabWidget`.
+
+<Frame caption="TabBar with three tabs">
+  ![TabBar widget](/screenshots/tab_bar.png)
+</Frame>
+
+```zig
+const bar = try win.tabBar(.{
+    .tabs = &.{ "Overview", "Components", "Settings" },
+    .current = 1,
+    .on_change = onTabChanged,
+});
+bar.select(2);
+```
+
+**Key fields & methods:** `.tabs`, `.current`, `.stack`, `.on_change`, `setCurrent(index)`, `select(index)`.
+
+---
+
+## TabWidget
+
+<Badge>Qt: QTabWidget</Badge>
+
+Pairs a `TabBar` with a `Stack` so selecting a tab switches the active page automatically.
+
+<Frame caption="TabWidget combining a TabBar and a Stack of pages">
+  ![TabWidget widget](/screenshots/tab_widget.png)
+</Frame>
+
+```zig
+const bar = try win.tabBar(.{ .tabs = &.{ "General", "Appearance", "Shortcuts" }, .current = 0 });
+const stack = try win.stack(.{ .children = &.{ general_page, appearance_page, shortcuts_page } });
+const tabs = try win.tabWidget(bar, stack);
+tabs.select(1);
+```
+
+**Key fields & methods:** `.bar`, `.stack`, `setCurrent(index)`, `select(index)`.
+
+---
+
+## ToolBox
+
+<Badge>Qt: QToolBox</Badge>
+
+Accordion-style vertical stack of collapsible sections with `.titles` and `.pages`.
+
+<Frame caption="ToolBox showing collapsible titled sections">
+  ![ToolBox widget](/screenshots/tool_box.png)
+</Frame>
+
+```zig
+const inspector = try win.toolBox(.{
+    .titles = &.{ "Typography", "Colors", "Spacing" },
+    .pages = &.{
+        .{ .label = try win.label(.{ .text = "System UI 13pt, line height 1.4" }) },
+        .{ .label = try win.label(.{ .text = "Accent #0B7F64" }) },
+        .{ .label = try win.label(.{ .text = "8px grid" }) },
+    },
+});
+inspector.open(1);
+```
+
+**Key fields & methods:** `.titles`, `.pages`, `.current`, `.on_change`, `setCurrent(index)`, `open(index)`.
+
+---
+
+## Splitter
+
+<Badge>Qt: QSplitter / SplitView</Badge>
+
+Resizable two-pane container split at fractional `.position` (`0.0..1.0`).
+
+<Frame caption="Splitter dividing a sidebar and editor pane">
+  ![Splitter widget](/screenshots/splitter.png)
+</Frame>
+
+```zig
+const split = try win.splitter(.{
+    .orientation = .horizontal,
+    .position = 0.35,
+    .first = .{ .frame = sidebar },
+    .second = .{ .frame = editor },
+    .on_change = onSplitDragged,
+});
+split.drag(0.5);
+```
+
+**Key fields & methods:** `.orientation`, `.position`, `.first`, `.second`, `.on_change`, `setPosition(f64)`, `drag(f64)`.
+
+---
+
+## ScrollArea
+
+<Badge>Qt: QScrollArea / ScrollView</Badge>
+
+Scrollable viewport hosting a child widget larger than the available bounds.
+
+<Frame caption="ScrollArea clipping a vertical stack of labels">
+  ![ScrollArea widget](/screenshots/scroll_area.png)
+</Frame>
+
+```zig
+const scroller = try win.scrollArea(.{
+    .child = .{ .box = long_list },
+});
+scroller.setOffset(0, 120);
+```
+
+**Key fields & methods:** `.child`, `.offset_x`, `.offset_y`, `setOffset(x, y)`.
+
+---
+
+## SizeGrip
+
+<Badge>Qt: QSizeGrip</Badge>
+
+Corner resize handle for top-level windows on toolkits that render an explicit grip (GTK4 and Win32; blank on macOS where windows resize from every edge).
+
+<Frame caption="SizeGrip placed at the trailing edge of a horizontal row">
+  ![SizeGrip widget](/screenshots/size_grip.png)
+</Frame>
+
+```zig
+const grip = try win.sizeGrip(.{});
+```

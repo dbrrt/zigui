@@ -1,0 +1,108 @@
+---
+title: App & Window API
+description: Reference for App, Window, events, clipboard, palette, shortcuts, and widget factories.
+icon: file-code
+---
+
+Reference for the two root types in `zigui`: `App` (application lifecycle, arena, dialogs, clipboard, palette) and `Window` (root content, focus, tab order, shortcuts, and widget factories).
+
+## `zigui.App`
+
+Create one `App` per process. It owns the backend context, the `ArenaAllocator` backing every window and widget, and the list of open windows and dialogs.
+
+### Lifecycle
+
+```zig
+const app = try zigui.App.create(gpa, .{ .id = "com.example.myapp" });
+defer app.destroy();
+```
+
+| Method | Description |
+| --- | --- |
+| `App.create(gpa, options)` | Initializes the backend and returns `*App`. `options.id` is a reverse-DNS identifier used by GTK4 and Cocoa. |
+| `app.destroy()` | Shuts down the backend and frees all windows, dialogs, and widgets. |
+| `app.arena()` | Returns the `std.mem.Allocator` backing widget allocations. |
+| `app.createWindow(options)` | Allocates and registers a `*Window`. |
+| `app.createDialog(title, content)` | Allocates and registers a `*Dialog`. |
+| `app.run()` | Runs the native event loop until all windows close or `quit()` is called. Under headless, realizes visible windows and returns immediately. |
+| `app.quit()` | Exits the event loop. |
+
+### System services & factories
+
+| Method | Description |
+| --- | --- |
+| `app.setClipboard(text)` / `app.clipboard()` | Reads and writes plain text on the system clipboard. |
+| `app.setPalette(palette)` | Applies a `Palette` (`.window`, `.text`, `.accent` RGB `Color` values). |
+| `app.action(opts)` / `app.actionGroup(exclusive)` | Creates reusable `Action` and `ActionGroup` objects. |
+| `app.undoStack()` | Creates an `UndoStack` for command history. |
+| `app.graphicsScene()` | Creates a `GraphicsScene` shared by one or more `GraphicsView`s. |
+| `app.fileSystemModel()` | Creates a `FileSystemModel` for directory listings. |
+| `app.modalBlocked()` | Returns `true` while any modal `Dialog` is open. |
+
+See [Dialogs & Top-Level](/components/dialogs#standard-os-dialogs-on-app) for `messageBox`, `inputText`, `inputInt`, `inputItem`, `fileDialog`, `colorDialog`, `fontDialog`, `showError`, `printDialog`, and `pageSetupDialog`.
+
+---
+
+## `zigui.Window`
+
+### Options
+
+```zig
+const win = try app.createWindow(.{
+    .title = "Workspace",
+    .size = .{ .width = 800, .height = 600 },
+    .resizable = true,
+    .minimizable = true,
+    .maximizable = true,
+    .stay_on_top = false,
+    .icon = "",
+});
+```
+
+### Window control & inspection
+
+| Method | Description |
+| --- | --- |
+| `win.setContent(root)` | Sets or replaces the root `Widget` and wires the window's `FocusHost` into the subtree. |
+| `win.show()` | Marks the window visible and presents it via the backend. |
+| `win.setTitle(title)` | Updates the window title bar. |
+| `win.setIcon(icon)` | Updates the window icon (theme name on GTK4, `.ico` on Win32, image file on Cocoa). |
+| `win.requestClose()` | Invokes `win.on_close` if set; hides the window if allowed and quits the app when no windows remain visible. |
+| `win.snapshot(allocator)` | Returns an owned indented text dump of the widget tree and live values for snapshot testing. |
+
+### Focus, keyboard, and shortcuts
+
+| Method | Description |
+| --- | --- |
+| `win.focus(node)` / `win.clearFocus()` | Moves or clears keyboard focus (updates any attached `FocusFrame`). |
+| `win.setTabOrder(order)` / `win.tab()` | Defines an explicit Tab traversal sequence and advances focus (wrapping at the end). |
+| `win.sendKey(key)` | Dispatches Tab, menu `Action` shortcuts, Return (`.default` button), Escape (`.cancel` button), `Alt+<char>` mnemonics, and focused widget `on_key`. |
+| `win.triggerShortcut(key)` | Matches `key` against menu `Action.shortcut` chords (`"Ctrl+S"`, `"Ctrl+Shift+P"`). |
+| `win.activateCancel()` / `win.defaultButton()` | Finds or triggers the window's `.cancel` or `.default` button. |
+| `win.takeWhatsThis(node)` | Returns `whats_this` help text when `win.whats_this_mode` is active. |
+
+---
+
+## Event types (`zigui.event`)
+
+| Handler type | Signature |
+| --- | --- |
+| `ClickHandler` | `*const fn (ctx: ?*anyopaque) void` |
+| `TextHandler` | `*const fn (ctx: ?*anyopaque, text: []const u8) void` |
+| `ToggleHandler` | `*const fn (ctx: ?*anyopaque, checked: bool) void` |
+| `SelectHandler` | `*const fn (ctx: ?*anyopaque, index: usize) void` |
+| `ValueHandler` | `*const fn (ctx: ?*anyopaque, value: f64) void` |
+| `IntHandler` | `*const fn (ctx: ?*anyopaque, value: i32) void` |
+| `RangeHandler` | `*const fn (ctx: ?*anyopaque, first: f64, second: f64) void` |
+| `DateHandler` | `*const fn (ctx: ?*anyopaque, year: u16, month: u8, day: u8) void` |
+| `TimeHandler` | `*const fn (ctx: ?*anyopaque, hour: u8, minute: u8, second: u8) void` |
+| `DateTimeHandler` | `*const fn (ctx: ?*anyopaque, year: u16, month: u8, day: u8, hour: u8, minute: u8, second: u8) void` |
+| `FocusHandler` | `*const fn (ctx: ?*anyopaque, focused: bool) void` |
+| `KeyHandler` | `*const fn (ctx: ?*anyopaque, key: Key) void` |
+| `PointerHandler` | `*const fn (ctx: ?*anyopaque, pointer: Pointer) void` |
+| `WheelHandler` | `*const fn (ctx: ?*anyopaque, wheel: Wheel) void` |
+| `DropHandler` | `*const fn (ctx: ?*anyopaque, text: []const u8) void` |
+| `GestureHandler` | `*const fn (ctx: ?*anyopaque, gesture: Gesture) void` |
+| `LinkHandler` | `*const fn (ctx: ?*anyopaque, href: []const u8) void` |
+| `CellHandler` | `*const fn (ctx: ?*anyopaque, row: usize, column: usize, text: []const u8) void` |
+| `NodeHandler` | `*const fn (ctx: ?*anyopaque, path: []const usize) void` |

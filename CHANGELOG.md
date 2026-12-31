@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Waves `151` through `153`: native Cocoa screenshot runner (`tools/screenshots.zig`, `zig build screenshots`) with comptime coverage verification across all `zigui.Widget` variants generating 81 PNGs in `docs/screenshots/`; complete OpenMint documentation site in `docs/` covering guides, all components with screenshots, and API reference; GitHub Actions workflows (`.github/workflows/docs.yml` and `.github/workflows/pages.yml`) checking and deploying the site to GitHub Pages via `dbrrt/openmint@v0.1.1`.
 - Waves `016` through `150`: SpinBox, DoubleSpinBox, ProgressBar, ScrollBar, Dial, Switch, ToolButton, CommandLinkButton, RoundButton, DelayButton, LCDNumber, SearchField, FontComboBox, KeySequenceEdit, RangeSlider, ScrollIndicator, BusyIndicator, PageIndicator, Grid, Spacer, Frame, GroupBox, Pane, Stack, TabBar, TabWidget, ToolBox, Splitter, ScrollArea, SizeGrip, List, Table, Tree, ColumnView, dialogs, MainWindow chrome, TextEdit, CalendarWidget, GraphicsView, GpuView, and the remaining Qt parity surface in [`WAVES.md`](WAVES.md).
 - Label wrap, image, and alignment. TextInput max length, read-only, echo modes, and completions. Editable Dropdown.
 - Native peers for every widget on GTK4, Win32, and Cocoa. Win32 is tested in Wine and Cocoa against GNUstep; neither has run on its own system yet. [`docs/qt-parity.md`](docs/qt-parity.md#native-limits) lists what each backend leaves out. `auto` picks gtk4 on Linux, cocoa on macOS, win32 on Windows, and headless otherwise. `zig build test` stays on headless.
@@ -26,6 +27,10 @@ All notable changes to this project are documented in this file.
 - Headless tests cover each of those paths. GTK4, Win32, and Cocoa realize the same widgets.
 - `zig build test-gtk4`, `test-win32`, and `test-cocoa` drive real controls and read them back. `build-test-*` only builds them.
 - [`WAVES.md`](WAVES.md) plans the next 150 waves toward parity with Qt Widgets and Qt Quick Controls.
+
+### Fixed
+
+- Cocoa backend: make `KeySequenceEdit` `NSTextField` editable so AppKit allows `makeFirstResponder:` while `input.key` intercepts chords and `typed()` preserves the formatted sequence; fall back to `tableRow` and column index in `Table.setCellValue` when AppKit clears `w.editing` before `tableView:setObjectValue:forTableColumn:row:`. All 20 native Cocoa peer tests pass on macOS.
 
 ### Changed
 

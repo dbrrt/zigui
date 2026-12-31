@@ -1,0 +1,52 @@
+---
+title: Architecture
+description: Widget ownership, state conventions, event dispatch, and backend realization.
+icon: cpu
+---
+
+`zigui` separates the public widget tree from platform toolkits so application code stays portable, predictable, and directly testable.
+
+## Memory and ownership
+
+Every `App` owns an `std.heap.ArenaAllocator`. All `Window` instances and widgets created via `Window` factories (`win.label`, `win.button`, `win.box`, `win.table`, ...) live inside that arena.
+
+- You never free individual widgets or windows.
+- `defer app.destroy()` tears down the backend context, releases all native peers, and frees the entire arena at once.
+- Text inputs (`TextInput`, `TextArea`, `SearchField`, `TextEdit`, `KeySequenceEdit`) copy incoming bytes into a widget-owned buffer allocated from the arena (`default_input_capacity = 256`, `default_textarea_capacity = 4096`), so values stay valid even when built from temporary buffers or read back from a native peer.
+- Static labels (`Label.text`, `Button.label`, menu titles) store `[:0]const u8` slices owned by the caller.
+
+## State convention
+
+Every interactive widget follows the same four rules:
+
+1. **Zig fields are the source of truth.** Read `.value`, `.checked`, `.selected`, `.year`, `.month`, `.day`, `.hour`, `.minute`, or `.second` directly on the Zig struct.
+2. **Programmatic setters stay quiet.** `setText`, `setChecked`, `setSelected`, `setValue`, `setDate`, and `setTime` update the Zig field and push the change to the native peer while suppressing the change callback.
+3. **Backend signals go through `notify*`.** Native callbacks invoke `notifyChanged`, `notifyToggled`, `notifySelected`, or `notifyValue`, which ignore duplicate values (preventing spurious signals during realization) and invoke the user callback (`on_change`, `on_toggle`, ...).
+4. **Test helpers share the user path.** Calling `click()`, `typeText()`, `toggle()`, `select()`, `slide()`, or `pick()` in a test routes through the exact same `notify*` path as a real user interaction.
+
+## Focus, tab order, and shortcuts
+
+Each `Window` manages a `FocusHost` wired into every widget attached via `setContent` (or added later with `Box.append` / `Form.append`):
+
+- `widget.setFocus()` focuses a single widget and clears the previous focus. Disabled widgets refuse focus.
+- `win.setTabOrder(&.{ ... })` sets an explicit Tab order; otherwise `win.tab()` walks focusable widgets in tree order and wraps around.
+- `win.sendKey(key)` dispatches Tab traversal, menu `Action.shortcut` chords (`Ctrl+S`, `Ctrl+Shift+P`), Return (activating a `.default = true` button), Escape (activating a `.cancel = true` button), `Alt+<letter>` mnemonics, and focused widget `on_key` callbacks.
+- Modal dialogs (`Dialog.modal = true`) block clicks and shortcuts on underlying windows until closed.
+
+## Models and views
+
+Data widgets subscribe automatically to models through `model.View`:
+
+- `StringListModel` refreshes attached `List` widgets when `setRows` or `setIcons` is called.
+- `UndoStack` refreshes attached `UndoView` widgets on `push`, `undo`, `redo`, and `moveTo`.
+- `GraphicsScene` refreshes attached `GraphicsView` widgets on `add` and `remove`.
+- `Mapper` binds form widgets (`TextInput`, `Checkbox`, `SpinBox`, ...) to rows of a `Table`.
+
+## Tree snapshots
+
+Call `win.snapshot(allocator)` in tests to dump a human-readable indented outline of the live widget tree and its current values:
+
+```zig
+const dump = try win.snapshot(std.testing.allocator);
+defer std.testing.allocator.free(dump);
+```

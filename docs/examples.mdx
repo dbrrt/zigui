@@ -1,0 +1,55 @@
+---
+title: Examples
+description: Full runnable applications included in the zigui repository.
+icon: play
+---
+
+`zigui` ships four runnable examples in `examples/`. Run any of them with `zig build run-<name>`.
+
+## Hello (`examples/hello.zig`)
+
+The smallest complete application: a vertical `Box` holding a `Label`, a `Button` with a click counter, and a `TextInput`.
+
+```bash
+zig build run-hello
+```
+
+<Frame caption="examples/hello.zig — minimal vertical box">
+  ![zigui hello example](/screenshots/hello.png)
+</Frame>
+
+## Counter (`examples/counter.zig`)
+
+Demonstrates shared mutable state passed through `.ctx` to `-`, `+`, and `Reset` buttons, updating two labels in place via `setText`.
+
+```bash
+zig build run-counter
+```
+
+<Frame caption="examples/counter.zig — reactive button state">
+  ![zigui counter example](/screenshots/counter.png)
+</Frame>
+
+## Form (`examples/form.zig`)
+
+The flagship `zig build run` demo. Showcases `Form` two-column alignment, `TextInput`, password masking, `Dropdown`, `Slider`, `TextArea`, `RadioGroup`, `DatePicker`, `Checkbox`, validation marking (`setValid`), and default/reset action buttons.
+
+```bash
+zig build run
+```
+
+<Frame caption="examples/form.zig — full account creation form">
+  ![zigui form example](/screenshots/form.png)
+</Frame>
+
+## Gallery (`examples/gallery.zig`)
+
+Constructs every public widget in `zigui` organized across tabbed sections (`Fields`, `Buttons`, `Values`, `Dates`, `Layout`, `Data`, `Text`, `Graphics`, `Shell`).
+
+```bash
+zig build run-gallery
+```
+
+<Frame caption="examples/gallery.zig — tabbed widget gallery">
+  ![zigui gallery example](/screenshots/gallery.png)
+</Frame>

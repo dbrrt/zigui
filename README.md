@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+<a href="https://dbrrt.github.io/zigui">Docs</a> ·
 <a href="#install">Install</a> ·
 <a href="#features">Features</a> ·
 <a href="#widgets">Widgets</a> ·
@@ -95,10 +96,10 @@ A checkout can use `.zigui = .{ .path = "../zigui" }` instead of a fetch.
 | --- | --- | --- | --- |
 | `gtk4` | Linux | GTK 4.10 or newer, `libgtk-4-1` on Debian and Ubuntu | Linux |
 | `win32` | Windows | Windows 10 1703 or newer | Wine |
-| `cocoa` | macOS | macOS 10.15 or newer | GNUstep |
+| `cocoa` | macOS | macOS 10.15 or newer | macOS (Apple Silicon) |
 | `headless` | everything else | nothing | everywhere |
 
-Pick another one with `-Dbackend=`. The Win32 backend has not run on Windows yet, nor the Cocoa backend on a Mac. [`docs/qt-parity.md`](docs/qt-parity.md#native-limits) lists what each one leaves out.
+Pick another one with `-Dbackend=`. The Win32 backend has not run on Windows yet. [`docs/qt-parity.md`](docs/qt-parity.md#native-limits) lists what each one leaves out.
 
 On Windows, give your program a manifest that asks for version 6 of the common controls, as [`examples/windows.manifest`](examples/windows.manifest) does. Without it there are no placeholders, button icons, or moving progress bars.
 
@@ -125,7 +126,7 @@ On Windows, give your program a manifest that asks for version 6 of the common c
 | `Grid` | `TabWidget` | `List` |
 | `Table` | `Tree` | `Dialog` |
 
-The full Qt mapping is in [`docs/qt-parity.md`](docs/qt-parity.md). `examples/gallery.zig` constructs every public widget.
+The full component catalog with native screenshots is published at [dbrrt.github.io/zigui](https://dbrrt.github.io/zigui), and the Qt mapping is in [`docs/qt-parity.md`](docs/qt-parity.md). `examples/gallery.zig` constructs every public widget.
 
 ## Quick start
 
@@ -180,7 +181,9 @@ Clone the repository. Tasks go through `build.zig`.
 | `zig build run-counter` | Run the counter demo |
 | `zig build run-hello` | Run the hello example |
 | `zig build run-gallery` | Run the widget gallery |
+| `zig build screenshots` | Capture native Cocoa screenshots of every component into `docs/screenshots/` |
+| `omint dev docs` | Preview the OpenMint documentation site locally |
 
 ## Roadmap
 
-[`WAVES.md`](WAVES.md) records the 150 waves toward parity with Qt Widgets and Qt Quick Controls. [`docs/qt-parity.md`](docs/qt-parity.md) maps each Qt component to a zigui type and lists the native limits.
+[`WAVES.md`](WAVES.md) records the 153 waves covering Qt Widgets and Qt Quick Controls parity, native screenshot coverage, and the OpenMint documentation site. [`docs/qt-parity.md`](docs/qt-parity.md) maps each Qt component to a zigui type and lists the native limits.

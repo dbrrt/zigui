@@ -1,0 +1,121 @@
+---
+title: Graphics & Special
+description: 2D vector scenes, MDI sub-window workspaces, selection rubber bands, focus frames, and GPU surface hosts.
+icon: shapes
+---
+
+2D canvas views, multi-document workspaces, visual overlays, and GPU surface integration.
+
+## GraphicsView & GraphicsScene
+
+<Badge>Qt: QGraphicsView / QGraphicsScene / QGraphicsItem</Badge>
+
+Retained-mode 2D vector scene supporting rectangles, ellipses, lines, pixmaps, and text (`GraphicsItem`), with view zoom (`setScale`) and panning (`setOffset`). Multiple views can observe the same `GraphicsScene`.
+
+<Frame caption="GraphicsView rendering rectangles, an ellipse, a line, and text items">
+  ![GraphicsView widget](/screenshots/graphics_view.png)
+</Frame>
+
+```zig
+const scene = try app.graphicsScene();
+try scene.add(.{ .kind = .rect, .x = 16, .y = 16, .w = 90, .h = 56 });
+try scene.add(.{ .kind = .ellipse, .x = 132, .y = 16, .w = 88, .h = 56 });
+try scene.add(.{ .kind = .line, .x = 16, .y = 92, .x2 = 220, .y2 = 122 });
+try scene.add(.{ .kind = .text, .x = 28, .y = 36, .text = "Rect" });
+try scene.add(.{ .kind = .text, .x = 152, .y = 36, .text = "Ellipse" });
+
+const view = try win.graphicsView(scene);
+view.setScale(1.25);
+view.setOffset(10, 0);
+```
+
+**Key types & methods:** `app.graphicsScene()`, `scene.add(item)`, `scene.remove(index)`, `scene.count()`, `view.setScale(f64)`, `view.setOffset(x, y)`, `view.refresh()`.
+
+---
+
+## MdiArea
+
+<Badge>Qt: QMdiArea / QMdiSubWindow</Badge>
+
+Multiple-Document Interface workspace hosting titled sub-windows that can be arranged with `cascade()` or `tile()`.
+
+<Frame caption="MdiArea displaying two cascaded sub-windows">
+  ![MdiArea widget](/screenshots/mdi_area.png)
+</Frame>
+
+```zig
+const mdi = try win.mdiArea();
+try mdi.addSubWindow("Document 1", .{ .label = try win.label(.{ .text = "First sub-window" }) });
+try mdi.addSubWindow("Document 2", .{ .label = try win.label(.{ .text = "Second sub-window" }) });
+mdi.cascade();
+// Or side-by-side:
+mdi.tile();
+```
+
+**Key methods:** `addSubWindow(title, child)`, `cascade()`, `tile()`.
+
+---
+
+## RubberBand
+
+<Badge>Qt: QRubberBand</Badge>
+
+Translucent selection rectangle positioned with `setGeometry(rect)` and toggled with `show()` and `hide()`.
+
+<Frame caption="Visible RubberBand selection rectangle">
+  ![RubberBand widget](/screenshots/rubber_band.png)
+</Frame>
+
+```zig
+const band = try win.rubberBand(.{});
+band.setGeometry(.{
+    .origin = .{ .x = 18, .y = 12 },
+    .size = .{ .width = 180, .height = 64 },
+});
+band.show();
+```
+
+**Key methods:** `setGeometry(Rect)`, `show()`, `hide()`.
+
+---
+
+## FocusFrame
+
+<Badge>Qt: QFocusFrame</Badge>
+
+Visual focus tracker attached to a `Window` via `win.focusFrame()`. Automatically tracks whichever widget currently holds keyboard focus.
+
+<Frame caption="FocusFrame tracking a focused Button">
+  ![FocusFrame widget](/screenshots/focus_frame.png)
+</Frame>
+
+```zig
+const btn = try win.button(.{ .label = "Focused Control" });
+const ff = try win.focusFrame();
+// Focusing btn automatically updates ff.target:
+btn.setFocus();
+```
+
+**Key fields & methods:** `.target`, `track(widget)`.
+
+---
+
+## GpuView
+
+<Badge>Qt: QRhiWidget</Badge>
+
+Native host surface exposing a platform handle for custom GPU rendering (Metal/AppKit layer on macOS, OpenGL/Vulkan surface on GTK4, HWND on Win32) with an optional `.on_render` callback.
+
+<Frame caption="GpuView native rendering surface">
+  ![GpuView widget](/screenshots/gpu_view.png)
+</Frame>
+
+```zig
+const gpu = try win.gpuView(.{
+    .width = 240,
+    .height = 120,
+    .on_render = renderFrame,
+});
+```
+
+**Key fields:** `.width`, `.height`, `.on_render`, `.ctx`, `.native`.

@@ -1,0 +1,165 @@
+---
+title: Dates & Calendars
+description: Date, time, and date-time pickers plus full calendar widgets and modular calendar building blocks.
+icon: calendar
+---
+
+Calendar-aware input widgets and modular calendar views. Invalid dates (such as February 30) or out-of-range times are rejected without altering the previous valid value.
+
+## DatePicker
+
+<Badge>Qt: QDateEdit</Badge>
+
+Stores integer `.year`, `.month` (`1..12`), and `.day` (`1..31`).
+
+<Frame caption="DatePicker set to 2026-09-20">
+  ![DatePicker widget](/screenshots/date_picker.png)
+</Frame>
+
+```zig
+const dob = try win.datePicker(.{
+    .year = 2026,
+    .month = 9,
+    .day = 20,
+    .on_change = onDateChanged,
+});
+dob.setDate(2026, 10, 1); // quiet
+dob.pick(2026, 10, 15);   // fires on_change
+```
+
+**Key fields & methods:** `.year`, `.month`, `.day`, `.on_change`, `setDate(y, m, d)`, `pick(y, m, d)`.
+
+---
+
+## TimePicker
+
+<Badge>Qt: QTimeEdit</Badge>
+
+Stores integer `.hour` (`0..23`), `.minute` (`0..59`), and `.second` (`0..59`).
+
+<Frame caption="TimePicker set to 14:30:00">
+  ![TimePicker widget](/screenshots/time_picker.png)
+</Frame>
+
+```zig
+const alarm = try win.timePicker(.{
+    .hour = 14,
+    .minute = 30,
+    .second = 0,
+    .on_change = onTimeChanged,
+});
+alarm.setTime(9, 0, 0);
+alarm.pick(9, 15, 0);
+```
+
+**Key fields & methods:** `.hour`, `.minute`, `.second`, `.on_change`, `setTime(h, m, s)`, `pick(h, m, s)`.
+
+---
+
+## DateTimePicker
+
+<Badge>Qt: QDateTimeEdit</Badge>
+
+Combines date and time fields in one control with a single `DateTimeHandler` callback.
+
+<Frame caption="DateTimePicker set to 2026-09-20 14:30">
+  ![DateTimePicker widget](/screenshots/date_time_picker.png)
+</Frame>
+
+```zig
+const meeting = try win.dateTimePicker(.{
+    .year = 2026,
+    .month = 9,
+    .day = 20,
+    .hour = 14,
+    .minute = 30,
+    .on_change = onMeetingChanged,
+});
+meeting.pick(2026, 9, 21, 10, 0, 0);
+```
+
+**Key fields & methods:** `.year`, `.month`, `.day`, `.hour`, `.minute`, `.second`, `.on_change`, `setDate`, `setTime`, `pick`.
+
+---
+
+## CalendarWidget
+
+<Badge>Qt: QCalendarWidget / Calendar</Badge>
+
+Interactive monthly calendar picker.
+
+<Frame caption="CalendarWidget showing September 2026">
+  ![CalendarWidget widget](/screenshots/calendar_widget.png)
+</Frame>
+
+```zig
+const cal = try win.calendar(.{
+    .year = 2026,
+    .month = 9,
+    .day = 20,
+    .on_change = onDatePicked,
+});
+cal.pick(2026, 9, 25);
+```
+
+**Key fields & methods:** `.year`, `.month`, `.day`, `.on_change`, `setDate(y, m, d)`, `pick(y, m, d)`.
+
+---
+
+## MonthGrid
+
+<Badge>Qt: MonthGrid</Badge>
+
+Standalone grid of days for a given `.year` and `.month`, suitable for building custom calendar layouts.
+
+<Frame caption="MonthGrid for September 2026">
+  ![MonthGrid widget](/screenshots/month_grid.png)
+</Frame>
+
+```zig
+const grid = try win.monthGrid(.{ .year = 2026, .month = 9 });
+const days = grid.dayCount(); // 30
+```
+
+**Key fields & methods:** `.year`, `.month`, `dayCount()`.
+
+---
+
+## DayOfWeekRow
+
+<Badge>Qt: DayOfWeekRow</Badge>
+
+Header strip displaying weekday labels aligned above a `MonthGrid`.
+
+<Frame caption="DayOfWeekRow header strip">
+  ![DayOfWeekRow widget](/screenshots/day_of_week_row.png)
+</Frame>
+
+```zig
+const weekdays = try win.dayOfWeekRow(.{});
+```
+
+---
+
+## WeekNumberColumn
+
+<Badge>Qt: WeekNumberColumn</Badge>
+
+Vertical column displaying ISO 8601 week numbers alongside a `MonthGrid`.
+
+<Frame caption="WeekNumberColumn composed with DayOfWeekRow and MonthGrid in a Grid">
+  ![WeekNumberColumn widget](/screenshots/week_number_column.png)
+</Frame>
+
+```zig
+const weeks = try win.weekNumberColumn(.{ .year = 2026, .month = 9 });
+const iso_week = weeks.weekNumber(20);
+
+const calendar_layout = try win.grid(.{ .cells = &.{
+    .{ .row = 0, .column = 1, .child = .{ .day_of_week_row = try win.dayOfWeekRow(.{}) } },
+    .{ .row = 1, .column = 0, .child = .{ .week_number_column = weeks } },
+    .{ .row = 1, .column = 1, .child = .{ .month_grid = try win.monthGrid(.{ .year = 2026, .month = 9 }) } },
+} });
+```
+
+**Key fields & methods:** `.year`, `.month`, `weekNumber(day)`.

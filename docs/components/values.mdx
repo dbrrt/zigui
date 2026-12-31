@@ -1,0 +1,283 @@
+---
+title: Values & Indicators
+description: Sliders, spin boxes, dials, progress bars, busy indicators, scrollbars, LCD readouts, page indicators, and tumblers.
+icon: sliders-horizontal
+---
+
+Numeric inputs, range selectors, progress displays, and scroll indicators.
+
+## Slider
+
+<Badge>Qt: QSlider / Slider</Badge>
+
+Continuous or stepped numeric slider clamped to `[min, max]`.
+
+<Frame caption="Slider set to 62 of 100">
+  ![Slider widget](/screenshots/slider.png)
+</Frame>
+
+```zig
+const volume = try win.slider(.{
+    .min = 0,
+    .max = 100,
+    .step = 1,
+    .value = 62,
+    .on_change = onVolumeChanged,
+});
+volume.setValue(80); // quiet
+volume.slide(50);    // fires on_change
+```
+
+**Key fields & methods:** `.min`, `.max`, `.step`, `.value`, `.on_change`, `setValue(f64)`, `slide(f64)`.
+
+---
+
+## RangeSlider
+
+<Badge>Qt: RangeSlider</Badge>
+
+Dual-handle slider selecting a `[first, second]` sub-range within `[min, max]`.
+
+<Frame caption="RangeSlider with handles at 25 and 75">
+  ![RangeSlider widget](/screenshots/range_slider.png)
+</Frame>
+
+```zig
+const range = try win.rangeSlider(.{
+    .min = 0,
+    .max = 100,
+    .first = 25,
+    .second = 75,
+    .on_change = onRangeChanged,
+});
+range.slide(30, 70);
+```
+
+**Key fields & methods:** `.min`, `.max`, `.first`, `.second`, `.on_change`, `setRange(first, second)`, `slide(first, second)`.
+
+---
+
+## SpinBox
+
+<Badge>Qt: QSpinBox / SpinBox</Badge>
+
+Integer input with increment/decrement steppers clamped to `[min, max]`.
+
+<Frame caption="SpinBox displaying 42">
+  ![SpinBox widget](/screenshots/spin_box.png)
+</Frame>
+
+```zig
+const count = try win.spinBox(.{
+    .min = 0,
+    .max = 100,
+    .step = 1,
+    .value = 42,
+    .on_change = onCountChanged,
+});
+count.stepBy(2);
+```
+
+**Key fields & methods:** `.min`, `.max`, `.step`, `.value`, `.on_change`, `setValue(i32)`, `stepBy(i32)`.
+
+---
+
+## DoubleSpinBox
+
+<Badge>Qt: QDoubleSpinBox / DoubleSpinBox</Badge>
+
+Floating-point spin box with configurable `.step` and decimal precision (`.decimals`).
+
+<Frame caption="DoubleSpinBox displaying 3.75">
+  ![DoubleSpinBox widget](/screenshots/double_spin_box.png)
+</Frame>
+
+```zig
+const scale = try win.doubleSpinBox(.{
+    .min = 0,
+    .max = 10,
+    .step = 0.25,
+    .decimals = 2,
+    .value = 3.75,
+    .on_change = onScaleChanged,
+});
+scale.stepBy(1);
+```
+
+**Key fields & methods:** `.min`, `.max`, `.step`, `.decimals`, `.value`, `.on_change`, `setValue(f64)`, `stepBy(i32)`.
+
+---
+
+## Dial
+
+<Badge>Qt: QDial / Dial</Badge>
+
+Rotary knob for selecting a value in `[min, max]`.
+
+<Frame caption="Dial set to 65">
+  ![Dial widget](/screenshots/dial.png)
+</Frame>
+
+```zig
+const gain = try win.dial(.{
+    .min = 0,
+    .max = 100,
+    .value = 65,
+    .on_change = onGainChanged,
+});
+gain.slide(75);
+```
+
+**Key fields & methods:** `.min`, `.max`, `.value`, `.on_change`, `setValue(f64)`, `slide(f64)`.
+
+---
+
+## ProgressBar
+
+<Badge>Qt: QProgressBar / ProgressBar</Badge>
+
+Determinate or indeterminate (`.indeterminate = true`) progress indicator.
+
+<Frame caption="Determinate (68%) and indeterminate ProgressBar controls">
+  ![ProgressBar widget](/screenshots/progress_bar.png)
+</Frame>
+
+```zig
+const bar = try win.progressBar(.{ .min = 0, .max = 100, .value = 68 });
+const pulse = try win.progressBar(.{ .indeterminate = true });
+bar.setValue(90);
+pulse.setIndeterminate(false);
+```
+
+**Key fields & methods:** `.min`, `.max`, `.value`, `.indeterminate`, `setValue(f64)`, `setIndeterminate(bool)`.
+
+---
+
+## BusyIndicator
+
+<Badge>Qt: BusyIndicator</Badge>
+
+Spinning activity indicator controlled by `.running`.
+
+<Frame caption="Running BusyIndicator beside a status label">
+  ![BusyIndicator widget](/screenshots/busy_indicator.png)
+</Frame>
+
+```zig
+const spinner = try win.busyIndicator(.{ .running = true });
+spinner.setRunning(false);
+```
+
+**Key fields & methods:** `.running`, `setRunning(bool)`.
+
+---
+
+## ScrollBar
+
+<Badge>Qt: QScrollBar / ScrollBar</Badge>
+
+Standalone horizontal or vertical scrollbar with configurable `.page` thumb proportion.
+
+<Frame caption="Horizontal ScrollBar">
+  ![ScrollBar widget](/screenshots/scroll_bar.png)
+</Frame>
+
+```zig
+const sb = try win.scrollBar(.{
+    .orientation = .horizontal,
+    .min = 0,
+    .max = 100,
+    .page = 25,
+    .value = 40,
+    .on_change = onScrolled,
+});
+sb.setPage(20);
+sb.slide(60);
+```
+
+**Key fields & methods:** `.orientation`, `.min`, `.max`, `.page`, `.value`, `.on_change`, `setPage(f64)`, `setValue(f64)`, `slide(f64)`.
+
+---
+
+## ScrollIndicator
+
+<Badge>Qt: ScrollIndicator</Badge>
+
+Non-interactive visual scroll position indicator with normalized `.position` (`0..1`) and `.size` (`0..1`).
+
+<Frame caption="Horizontal ScrollIndicator">
+  ![ScrollIndicator widget](/screenshots/scroll_indicator.png)
+</Frame>
+
+```zig
+const ind = try win.scrollIndicator(.{
+    .orientation = .horizontal,
+    .position = 0.35,
+    .size = 0.3,
+});
+ind.setPosition(0.5);
+ind.setSize(0.25);
+```
+
+**Key fields & methods:** `.orientation`, `.position`, `.size`, `setPosition(f64)`, `setSize(f64)`.
+
+---
+
+## LCDNumber
+
+<Badge>Qt: QLCDNumber</Badge>
+
+Seven-segment style numeric readout with configurable digit count (`.digits`).
+
+<Frame caption="LCDNumber displaying 42.75">
+  ![LCDNumber widget](/screenshots/lcd_number.png)
+</Frame>
+
+```zig
+const lcd = try win.lcdNumber(.{ .digits = 6 });
+lcd.setValue(42.75);
+```
+
+**Key fields & methods:** `.digits`, `.value`, `setValue(f64)`.
+
+---
+
+## PageIndicator
+
+<Badge>Qt: PageIndicator</Badge>
+
+Dot indicator representing `.count` pages with `.current` highlighted.
+
+<Frame caption="PageIndicator showing page 3 of 5">
+  ![PageIndicator widget](/screenshots/page_indicator.png)
+</Frame>
+
+```zig
+const dots = try win.pageIndicator(.{ .count = 5, .current = 2 });
+dots.setCurrent(3);
+```
+
+**Key fields & methods:** `.count`, `.current`, `.on_change`, `setCurrent(usize)`.
+
+---
+
+## Tumbler
+
+<Badge>Qt: Tumbler</Badge>
+
+Scrollable wheel picker cycling through a slice of string items.
+
+<Frame caption="Tumbler selecting 10:00">
+  ![Tumbler widget](/screenshots/tumbler.png)
+</Frame>
+
+```zig
+const slot = try win.tumbler(.{
+    .items = &.{ "08:00", "09:00", "10:00", "11:00", "12:00" },
+    .current = 2,
+    .on_change = onSlotChanged,
+});
+slot.select(3);
+```
+
+**Key fields & methods:** `.items`, `.current`, `.on_change`, `setCurrent(usize)`, `select(usize)`.

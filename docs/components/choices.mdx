@@ -1,0 +1,125 @@
+---
+title: Choices
+description: Dropdowns, font selectors, checkboxes, radio groups, and toggle switches.
+icon: check-square
+---
+
+Selection and boolean choice controls. Every choice widget keeps its active index or boolean directly on the Zig struct.
+
+## Dropdown
+
+<Badge>Qt: QComboBox / ComboBox</Badge>
+
+Pop-up list selector supporting both fixed-choice and editable combo-box modes (`.editable = true`).
+
+<Frame caption="Fixed and editable Dropdown widgets">
+  ![Dropdown widget](/screenshots/dropdown.png)
+</Frame>
+
+```zig
+const country = try win.dropdown(.{
+    .items = &.{ "Switzerland", "France", "Germany", "Italy" },
+    .selected = 0,
+    .on_change = onCountrySelected,
+});
+
+const color = try win.dropdown(.{
+    .items = &.{ "Red", "Green", "Blue" },
+    .editable = true,
+});
+```
+
+**Key fields & methods:** `.items`, `.selected`, `.editable`, `.text`, `.on_change`, `selectedItem()`, `setSelected(index)`, `select(index)`.
+
+---
+
+## FontComboBox
+
+<Badge>Qt: QFontComboBox</Badge>
+
+Combo box specialized for selecting a font family.
+
+<Frame caption="FontComboBox showing font family options">
+  ![FontComboBox widget](/screenshots/font_combo_box.png)
+</Frame>
+
+```zig
+const font = try win.fontComboBox(.{
+    .families = &.{ "SF Pro", "Helvetica Neue", "Menlo", "Georgia" },
+    .selected = 0,
+    .on_change = onFontSelected,
+});
+const family = font.selectedFamily();
+```
+
+**Key fields & methods:** `.families`, `.selected`, `.on_change`, `selectedFamily()`, `setSelected(index)`, `select(index)`.
+
+---
+
+## Checkbox
+
+<Badge>Qt: QCheckBox / CheckBox</Badge>
+
+Two-state check box with a label and `on_toggle` callback.
+
+<Frame caption="Checked and unchecked Checkbox controls">
+  ![Checkbox widget](/screenshots/checkbox.png)
+</Frame>
+
+```zig
+const notify = try win.checkbox(.{
+    .label = "Enable notifications",
+    .checked = true,
+    .on_toggle = onNotifyToggled,
+});
+notify.setChecked(false); // quiet
+notify.toggle();          // fires on_toggle
+```
+
+**Key fields & methods:** `.label`, `.checked`, `.on_toggle`, `setChecked(bool)`, `toggle()`.
+
+---
+
+## RadioGroup
+
+<Badge>Qt: QRadioButton / QButtonGroup</Badge>
+
+Mutually exclusive choice from a visible list of radio buttons. `.selected` holds the active index (or `null` when `.items` is empty).
+
+<Frame caption="RadioGroup with three plans and the second selected">
+  ![RadioGroup widget](/screenshots/radio_group.png)
+</Frame>
+
+```zig
+const plan = try win.radioGroup(.{
+    .items = &.{ "Starter", "Pro", "Enterprise" },
+    .selected = 1,
+    .on_change = onPlanChanged,
+});
+plan.select(2);
+```
+
+**Key fields & methods:** `.items`, `.selected`, `.on_change`, `setSelected(index)`, `select(index)`.
+
+---
+
+## Switch
+
+<Badge>Qt: Switch</Badge>
+
+Sliding on/off toggle control paired with a text label.
+
+<Frame caption="Switch controls in on and off states">
+  ![Switch widget](/screenshots/switch.png)
+</Frame>
+
+```zig
+const auto_update = try win.toggleSwitch(.{
+    .label = "Automatic updates",
+    .checked = true,
+    .on_toggle = onAutoUpdate,
+});
+auto_update.toggle();
+```
+
+**Key fields & methods:** `.label`, `.checked`, `.on_toggle`, `setChecked(bool)`, `toggle()`.

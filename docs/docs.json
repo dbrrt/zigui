@@ -1,0 +1,139 @@
+{
+  "$schema": "https://dbrrt.github.io/openmint/docs.json",
+  "name": "zigui",
+  "description": "A native UI toolkit for Zig with GTK4, Win32, Cocoa, and headless backends.",
+  "theme": "aspen",
+  "version": 2,
+  "colors": {
+    "primary": "#0B7F64",
+    "light": "#3EE0A0"
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "favicon": "/logo.svg",
+  "seo": {
+    "metatags": {
+      "canonical": "https://dbrrt.github.io/zigui"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Components",
+        "href": "/components"
+      },
+      {
+        "type": "github",
+        "href": "https://github.com/dbrrt/zigui"
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/dbrrt/zigui"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "icon": "book-open",
+        "groups": [
+          {
+            "group": "Getting started",
+            "icon": "rocket",
+            "pages": [
+              "index",
+              "quickstart",
+              "architecture",
+              "backends"
+            ]
+          },
+          {
+            "group": "Examples & Tooling",
+            "icon": "wrench",
+            "pages": [
+              "examples",
+              "screenshots"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Components",
+        "icon": "layers",
+        "groups": [
+          {
+            "group": "Catalog",
+            "icon": "grid-2x2",
+            "pages": [
+              "components/index"
+            ]
+          },
+          {
+            "group": "Inputs & Choices",
+            "icon": "text-cursor-input",
+            "pages": [
+              "components/text-input",
+              "components/choices",
+              "components/buttons"
+            ]
+          },
+          {
+            "group": "Values & Dates",
+            "icon": "sliders-horizontal",
+            "pages": [
+              "components/values",
+              "components/dates"
+            ]
+          },
+          {
+            "group": "Layouts & Navigation",
+            "icon": "layout-grid",
+            "pages": [
+              "components/layouts",
+              "components/navigation"
+            ]
+          },
+          {
+            "group": "Data, Chrome & Graphics",
+            "icon": "table",
+            "pages": [
+              "components/data-views",
+              "components/window-chrome",
+              "components/dialogs",
+              "components/graphics"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "icon": "book-marked",
+        "groups": [
+          {
+            "group": "API & Parity",
+            "icon": "file-code",
+            "pages": [
+              "reference/app-and-window",
+              "qt-parity"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "contextual": {
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude"
+    ]
+  }
+}

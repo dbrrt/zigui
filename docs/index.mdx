@@ -1,0 +1,88 @@
+---
+title: Introduction
+description: A native UI toolkit for Zig with GTK4, Win32, Cocoa, and headless backends.
+icon: home
+---
+
+`zigui` is a native graphical user interface toolkit for **Zig 0.16.0**. You build one backend-agnostic widget tree in Zig and realize it with native platform controls on Linux (GTK4), Windows (Win32), and macOS (Cocoa), or run it completely in-process with the headless backend for deterministic unit tests.
+
+<Columns cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Install zigui with `zig fetch` and run your first native window.
+  </Card>
+  <Card title="Component catalog" icon="layers" href="/components">
+    Browse all 76 widgets and dialogs with native screenshots and Zig snippets.
+  </Card>
+  <Card title="Architecture" icon="cpu" href="/architecture">
+    Arena ownership, Zig-side source of truth, and the headless testing model.
+  </Card>
+  <Card title="Qt parity" icon="check-check" href="/qt-parity">
+    Full 150-wave mapping from Qt Widgets and Qt Quick Controls to zigui types.
+  </Card>
+</Columns>
+
+## Native look, everywhere
+
+Every widget in the catalog maps to a real platform peer on GTK4, Win32, and Cocoa. Below is the `examples/form.zig` demo captured natively on macOS Aqua:
+
+<Frame caption="examples/form.zig rendered natively on macOS Cocoa">
+  ![zigui form demo](/screenshots/form.png)
+</Frame>
+
+## Why zigui
+
+- **One widget tree, four backends.** Select `-Dbackend=auto` (the default) to compile for GTK4 on Linux, Cocoa on macOS, Win32 on Windows, or headless everywhere else.
+- **Zig-owned state.** Interactive values live directly on the Zig structs (`.value`, `.checked`, `.selected`, `.year`, ...). Reading state never crosses FFI.
+- **Quiet programmatic setters.** Calling `setText`, `setChecked`, or `setValue` updates the native peer without triggering `on_change` or `on_toggle`. Only user interaction and test helpers (`click`, `typeText`, `toggle`, `select`, `slide`, `pick`) fire callbacks.
+- **In-process headless testing.** `zig build test` exercises the full widget tree, focus traversal, tab order, shortcuts, dialogs, models, and `Window.snapshot` without a display server.
+- **Arena-allocated widget lifetimes.** `Window` factory methods allocate widgets from the owning `App` arena, so `app.destroy()` frees every window and widget in one call with zero leaks.
+
+## At a glance
+
+```zig main.zig
+const std = @import("std");
+const zigui = @import("zigui");
+
+var clicks: u32 = 0;
+
+fn onClick(ctx: ?*anyopaque) void {
+    _ = ctx;
+    clicks += 1;
+    std.debug.print("clicked {d} time(s)\n", .{clicks});
+}
+
+pub fn main() !void {
+    var debug_alloc: std.heap.DebugAllocator(.{}) = .init;
+    defer _ = debug_alloc.deinit();
+    const gpa = debug_alloc.allocator();
+
+    const app = try zigui.App.create(gpa, .{ .id = "org.zigui.hello" });
+    defer app.destroy();
+
+    const win = try app.createWindow(.{
+        .title = "zigui hello",
+        .size = .{ .width = 360, .height = 200 },
+    });
+
+    const title = try win.label(.{ .text = "Hello from zigui" });
+    const button = try win.button(.{ .label = "Click me", .on_click = onClick });
+    const input = try win.textInput(.{ .placeholder = "Type here..." });
+
+    win.setContent(.{ .box = try win.box(.{
+        .orientation = .vertical,
+        .spacing = 12,
+        .children = &.{
+            .{ .label = title },
+            .{ .button = button },
+            .{ .text_input = input },
+        },
+    }) });
+    win.show();
+
+    try app.run();
+}
+```
+
+<Frame caption="The minimal hello example running on macOS Cocoa">
+  ![zigui hello window](/screenshots/hello.png)
+</Frame>

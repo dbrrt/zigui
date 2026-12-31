@@ -1,0 +1,23 @@
+name: Docs
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dbrrt/openmint@v0.1.1
+        with:
+          directory: docs
+          checks: |
+            validate
+            broken-links --check-anchors
+            a11y

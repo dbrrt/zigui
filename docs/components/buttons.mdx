@@ -1,0 +1,159 @@
+---
+title: Buttons
+description: Standard push buttons, tool buttons, command links, round buttons, hold-to-confirm buttons, tab buttons, and dialog button boxes.
+icon: mouse-pointer-click
+---
+
+Action triggers for forms, toolbars, tabs, and dialogs.
+
+## Button
+
+<Badge>Qt: QPushButton / Button</Badge>
+
+Standard push button. Supports optional icons (`.icon_path`), default Enter activation (`.default = true`), Escape cancellation (`.cancel = true`), and `&`-prefixed mnemonics.
+
+<Frame caption="Standard and default Button controls">
+  ![Button widget](/screenshots/button.png)
+</Frame>
+
+```zig
+const cancel = try win.button(.{ .label = "Cancel", .cancel = true, .on_click = onCancel });
+const save = try win.button(.{ .label = "Save", .default = true, .on_click = onSave });
+save.click();
+```
+
+**Key fields & methods:** `.label`, `.icon_path`, `.default`, `.cancel`, `.enabled`, `.on_click`, `click()`.
+
+---
+
+## ToolButton
+
+<Badge>Qt: QToolButton / ToolButton</Badge>
+
+Compact button designed for toolbars and inline action strips.
+
+<Frame caption="Row of ToolButton controls">
+  ![ToolButton widget](/screenshots/tool_button.png)
+</Frame>
+
+```zig
+const bold = try win.toolButton(.{
+    .label = "Bold",
+    .icon_path = "",
+    .on_click = onBold,
+});
+```
+
+**Key fields & methods:** `.label`, `.icon_path`, `.enabled`, `.on_click`, `click()`.
+
+---
+
+## CommandLinkButton
+
+<Badge>Qt: QCommandLinkButton</Badge>
+
+Two-line action button pairing a bold headline (`.title`) with explanatory text (`.description`).
+
+<Frame caption="CommandLinkButton with title and description">
+  ![CommandLinkButton widget](/screenshots/command_link_button.png)
+</Frame>
+
+```zig
+const import_btn = try win.commandLink(.{
+    .title = "Import existing project",
+    .description = "Scan a folder and build a Zig workspace automatically",
+    .on_click = onImport,
+});
+```
+
+**Key fields & methods:** `.title`, `.description`, `.enabled`, `.on_click`, `click()`.
+
+---
+
+## RoundButton
+
+<Badge>Qt: RoundButton</Badge>
+
+Circular button suited for compact symbols (`+`, `-`, `?`) or floating actions.
+
+<Frame caption="Row of RoundButton controls">
+  ![RoundButton widget](/screenshots/round_button.png)
+</Frame>
+
+```zig
+const plus = try win.roundButton(.{ .label = "+", .on_click = onAdd });
+```
+
+**Key fields & methods:** `.label`, `.enabled`, `.on_click`, `click()`.
+
+---
+
+## DelayButton
+
+<Badge>Qt: DelayButton</Badge>
+
+Press-and-hold confirmation button for destructive actions. Only fires `on_activate` once held for `.delay_ms` milliseconds.
+
+<Frame caption="DelayButton for hold-to-confirm actions">
+  ![DelayButton widget](/screenshots/delay_button.png)
+</Frame>
+
+```zig
+const del = try win.delayButton(.{
+    .label = "Hold to Delete",
+    .delay_ms = 1200,
+    .on_activate = onDeleteConfirmed,
+});
+// In headless tests:
+del.hold(1200);
+```
+
+**Key fields & methods:** `.label`, `.delay_ms`, `.progress`, `.on_activate`, `hold(elapsed_ms)`, `release()`.
+
+---
+
+## TabButton
+
+<Badge>Qt: TabButton</Badge>
+
+Button bound to a specific index on a `TabBar`; clicking it switches the tab bar to `.index`.
+
+<Frame caption="TabButton linked to a TabBar">
+  ![TabButton widget](/screenshots/tab_button.png)
+</Frame>
+
+```zig
+const bar = try win.tabBar(.{ .tabs = &.{ "General", "Security", "Billing" }, .current = 1 });
+const jump = try win.tabButton(.{
+    .label = "Jump to General",
+    .bar = bar,
+    .index = 0,
+});
+```
+
+**Key fields & methods:** `.label`, `.bar`, `.index`, `.on_click`, `click()`.
+
+---
+
+## DialogButtonBox
+
+<Badge>Qt: QDialogButtonBox / DialogButtonBox</Badge>
+
+Standard row of dialog action buttons (`ok`, `cancel`, `apply`) following platform ordering conventions.
+
+<Frame caption="DialogButtonBox with OK, Cancel, and Apply buttons">
+  ![DialogButtonBox widget](/screenshots/dialog_button_box.png)
+</Frame>
+
+```zig
+const buttons = try win.dialogButtonBox(.{
+    .ok = true,
+    .cancel = true,
+    .apply = true,
+    .on_ok = onOk,
+    .on_cancel = onCancel,
+    .on_apply = onApply,
+});
+```
+
+**Key fields & methods:** `.ok`, `.cancel`, `.apply`, `.on_ok`, `.on_cancel`, `.on_apply`, `clickOk()`, `clickCancel()`, `clickApply()`.

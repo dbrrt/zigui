@@ -1,6 +1,10 @@
-# Qt parity
+---
+title: Qt parity
+description: Complete 150-wave mapping from Qt Widgets and Qt Quick Controls to zigui types and native backend limits.
+icon: check-check
+---
 
-Every coverage row in [`WAVES.md`](../WAVES.md) and the zigui type that covers it. The headless backend covers all of them. [Native limits](#native-limits) lists where a native backend does less.
+Every coverage row in [`WAVES.md`](https://github.com/dbrrt/zigui/blob/main/WAVES.md) and the zigui type that covers it. The headless backend covers all of them. [Native limits](#native-limits) lists where a native backend does less.
 
 | Qt component | Wave | zigui |
 | --- | --- | --- |

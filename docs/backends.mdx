@@ -1,0 +1,67 @@
+---
+title: Backends
+description: Selecting and building for GTK4, Cocoa, Win32, and headless backends.
+icon: monitor
+---
+
+The concrete backend is chosen at compile time via `-Dbackend=<name>`. By default (`-Dbackend=auto`), `build.zig` selects the native backend for the target OS.
+
+| Backend | Default on | Platform requirements | Native test command |
+| --- | --- | --- | --- |
+| `cocoa` | macOS | macOS 10.15+ (AppKit, Foundation, `libobjc`) | `zig build test-cocoa -Dbackend=cocoa` |
+| `gtk4` | Linux | GTK 4.10+ (`libgtk-4-1` runtime or `-dev` package) | `zig build test-gtk4 -Dbackend=gtk4` |
+| `win32` | Windows | Windows 10 1703+ with Common Controls v6 manifest | `zig build test-win32 -Dbackend=win32 -Dtarget=x86_64-windows` |
+| `headless` | other targets | None | `zig build test` |
+
+## Choosing a backend
+
+Pass `-Dbackend=` to any `zig build` invocation:
+
+<CodeGroup>
+```bash Auto (host native)
+zig build run
+```
+```bash Force headless
+zig build run -Dbackend=headless
+```
+```bash Explicit Cocoa
+zig build run -Dbackend=cocoa
+```
+```bash Explicit GTK4
+zig build run -Dbackend=gtk4
+```
+```bash Cross-compile Win32
+zig build -Dbackend=win32 -Dtarget=x86_64-windows
+```
+</CodeGroup>
+
+At runtime you can inspect the compiled backend name via `zigui.backend.Impl.name` or the enum tag `zigui.backend.kind`.
+
+## Native backend details
+
+### Cocoa (macOS)
+
+- Links `AppKit`, `Foundation`, and `libobjc` directly using a thin Objective-C runtime wrapper (`src/backend/cocoa/objc.zig`) with zero C header dependencies.
+- Renders native `NSWindow`, `NSButton`, `NSTextField`, `NSSecureTextField`, `NSSearchField`, `NSTextView`, `NSPopUpButton`, `NSComboBox`, `NSSlider`, `NSStepper`, `NSDatePicker`, `NSTabView`, `NSTableView`, `NSOutlineView`, `NSSplitView`, `NSScrollView`, `NSProgressIndicator`, `NSMenu`, `NSToolbar`, `NSPopover`, and custom `NSView` drawing for specialized widgets like `Dial`, `LCDNumber`, `RangeSlider`, `CalendarWidget`, `GraphicsView`, and `RubberBand`.
+- All 20 native Cocoa peer test suites run via `zig build test-cocoa -Dbackend=cocoa`.
+
+### GTK4 (Linux)
+
+- Resolves `libgtk-4`, `libgobject-2.0`, `libgio-2.0`, `libglib-2.0`, `libcairo`, and `libpango-1.0` automatically from standard library paths, falling back to SONAME symlinks so the runtime package (`libgtk-4-1`) is enough to build.
+- Uses CSS classes for validation markers (`setValid(false)`), palette accents, and custom layout styling.
+
+### Win32 (Windows)
+
+- Links `user32`, `gdi32`, `kernel32`, `comctl32`, `comdlg32`, `shell32`, and `ole32`.
+- Embeds `examples/windows.manifest` on Windows executables to enable Common Controls v6 visuals.
+- Can be cross-compiled and verified under Wine using `zig build test-win32 -Dbackend=win32 -Dtarget=x86_64-windows -fwine`.
+
+### Headless
+
+- Realizes the entire widget tree in memory without linking any system GUI library.
+- Always used by `zig build test`.
+- Modal system dialogs (`messageBox`, `inputText`, `fileDialog`, `colorDialog`, `fontDialog`, `printDialog`) read scripted test answers from `App.pending_*` fields.
+
+## Known native differences
+
+See [Qt parity — Native limits](/qt-parity#native-limits) for the exact table of platform-specific caveats across GTK4, Win32, and Cocoa.

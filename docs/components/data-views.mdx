@@ -1,0 +1,152 @@
+---
+title: Data Views
+description: Lists, tables, trees, column views, undo history views, and backing models.
+icon: table
+---
+
+Model-backed item views for lists, tabular data, hierarchies, and command history.
+
+## List
+
+<Badge>Qt: QListView / QListWidget / ItemDelegate</Badge>
+
+Displays rows from a `StringListModel` with configurable selection mode (`.single`, `.multiple`, `.none`), optional row icons, and delegate styles (`.check_rows`, `.radio_rows`, `.switch_rows`, `.swipe_action`, `.delegate`).
+
+<Frame caption="Standard List beside a checkable-row List sharing a StringListModel">
+  ![List widget](/screenshots/list.png)
+</Frame>
+
+```zig
+const items = try win.stringListModel(&.{ "Ant", "Bear", "Cat", "Dolphin" });
+const plain = try win.list(.{ .model = items, .selected = 1 });
+
+const checks = try win.list(.{ .model = items, .check_rows = true });
+checks.toggleRow(0);
+checks.toggleRow(2);
+
+// Updating the model refreshes every attached List automatically:
+try items.setRows(&.{ "Ant", "Bear", "Cat", "Dolphin", "Eagle" });
+```
+
+**Key fields & methods:** `.model`, `.mode`, `.selected`, `.check_rows`, `.radio_rows`, `.switch_rows`, `.swipe_action`, `.delegate`, `setSelected`, `select`, `isSelected`, `toggleRow`, `swipe`, `activateSwipe`, `refresh`.
+
+---
+
+## Table
+
+<Badge>Qt: QTableView / QTableWidget / QHeaderView / QSortFilterProxyModel</Badge>
+
+Two-dimensional editable grid with column and row headers, column sorting (`sortBy`), substring filtering (`setFilter`), rectangular selection (`selectRect`), and in-place cell editing (`beginEdit` / `commitEdit` / `cancelEdit`).
+
+<Frame caption="Table displaying four rows and three columns with headers">
+  ![Table widget](/screenshots/table.png)
+</Frame>
+
+```zig
+const tbl = try win.table(4, 3);
+tbl.column_headers = &.{ "Backend", "Platform", "Status" };
+tbl.setCell(0, 0, "gtk4");
+tbl.setCell(0, 1, "Linux");
+tbl.setCell(0, 2, "Native");
+
+tbl.sortBy(0, true);
+tbl.setFilter(1, "macOS");
+try tbl.selectRect(0, 0, 1, 2);
+```
+
+**Key fields & methods:** `.rows`, `.columns`, `.column_headers`, `.row_headers`, `.editable`, `.on_edit`, `cell`, `setCell`, `sortBy`, `setFilter`, `rowVisible`, `selectRect`, `isSelected`, `beginEdit`, `commitEdit`, `cancelEdit`.
+
+---
+
+## Tree
+
+<Badge>Qt: QTreeView / QTreeWidget</Badge>
+
+Hierarchical outline of `Tree.Node` items addressed by index paths (`&.{ 0, 1 }`). Supports expand/collapse and per-node checkmarks (`.checkable = true`).
+
+<Frame caption="Tree displaying nested folders and checkable leaf nodes">
+  ![Tree widget](/screenshots/tree.png)
+</Frame>
+
+```zig
+const nodes: []const zigui.Tree.Node = &.{
+    .{ .text = "src", .children = &.{
+        .{ .text = "zigui.zig", .checkable = true, .checked = true },
+        .{ .text = "widget.zig", .checkable = true },
+        .{ .text = "window.zig" },
+    } },
+    .{ .text = "examples", .children = &.{
+        .{ .text = "gallery.zig" },
+        .{ .text = "form.zig" },
+    } },
+};
+const tree = try win.tree(nodes);
+tree.expand(&.{0});
+tree.toggleCheck(&.{ 0, 1 });
+```
+
+**Key fields & methods:** `.roots`, `.on_select`, `.on_check`, `nodeAt(path)`, `select(path)`, `expand(path)`, `collapse(path)`, `visibleCount()`, `toggleCheck(path)`.
+
+---
+
+## ColumnView
+
+<Badge>Qt: QColumnView</Badge>
+
+Cascading multi-column Miller browser backed by a `Tree` widget.
+
+<Frame caption="ColumnView browsing a two-level Tree hierarchy">
+  ![ColumnView widget](/screenshots/column_view.png)
+</Frame>
+
+```zig
+const tree = try win.tree(&.{
+    .{ .text = "Mammals", .children = &.{ .{ .text = "Bear" }, .{ .text = "Cat" }, .{ .text = "Fox" } } },
+    .{ .text = "Birds", .children = &.{ .{ .text = "Hawk" }, .{ .text = "Owl" } } },
+});
+tree.select(&.{0});
+const browser = try win.columnView(tree);
+try browser.select(1, 2);
+```
+
+**Key fields & methods:** `.tree`, `select(column, index)`.
+
+---
+
+## UndoView
+
+<Badge>Qt: QUndoView / QUndoStack</Badge>
+
+Live command-history list bound to an `UndoStack`. Clicking a row calls `UndoStack.moveTo(index)` to undo or redo to that point.
+
+<Frame caption="UndoView displaying three commands on an UndoStack">
+  ![UndoView widget](/screenshots/undo_view.png)
+</Frame>
+
+```zig
+const undo = try app.undoStack();
+try undo.push("Create window");
+try undo.push("Add button");
+try undo.push("Rename label");
+
+const history = try win.undoView(undo);
+undo.undo();
+undo.redo();
+```
+
+**Key types & methods:** `UndoStack.push`, `UndoStack.undo`, `UndoStack.redo`, `UndoStack.moveTo`, `UndoStack.currentText`.
+
+---
+
+## Supporting Models
+
+### StringListModel & FileSystemModel
+
+- `win.stringListModel(rows)` creates an arena-owned `StringListModel` with `setRows`, `setIcons`, `rowCount`, `rowText`, and `iconPath`.
+- `app.fileSystemModel()` creates a `FileSystemModel` populated via `setRoot(io, path)`.
+
+### Mapper
+
+<Badge>Qt: QDataWidgetMapper</Badge>
+
+`zigui.Mapper` binds a row of a `Table` to form widgets, loading column values on `setCurrent(row)` and writing edits back on `submit()`.

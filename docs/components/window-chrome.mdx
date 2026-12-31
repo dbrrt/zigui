@@ -1,0 +1,161 @@
+---
+title: Window Chrome
+description: MainWindow workspaces, menu bars, menus, toolbars, status bars, dock widgets, and shared actions.
+icon: panel-top
+---
+
+Application-frame chrome for desktop workspaces, shared actions, and dockable side panels.
+
+## MainWindow
+
+<Badge>Qt: QMainWindow / ApplicationWindow</Badge>
+
+Full application shell combining a `MenuBar`, `ToolBar`, central `Widget`, `StatusBar`, and dockable `DockWidget` panels (including tabbed docks via `tabify`).
+
+<Frame caption="MainWindow with menu bar, toolbar, central editor, tabbed docks, and status bar">
+  ![MainWindow widget](/screenshots/main_window.png)
+</Frame>
+
+```zig
+const mw = try win.mainWindow(.{
+    .menu = menu_bar,
+    .toolbar = tool_bar,
+    .central = .{ .text_area = editor },
+    .status = try win.statusBar("Ln 1, Col 1  —  Ready"),
+});
+const files = try win.dockWidget(.{ .title = "Files", .child = file_tree });
+const outline = try win.dockWidget(.{ .title = "Outline", .child = outline_view });
+try mw.addDock(files);
+try mw.addDock(outline);
+mw.tabify(files, outline);
+```
+
+**Key fields & methods:** `.menu`, `.toolbar`, `.central`, `.status`, `.docks`, `addDock(dock)`, `tabify(a, b)`.
+
+---
+
+## MenuBar
+
+<Badge>Qt: QMenuBar / MenuBar</Badge>
+
+Top-level strip of `Menu` headers. Keyboard shortcuts on `Action` items inside any menu are matched automatically by `Window.sendKey`.
+
+<Frame caption="MenuBar with File, Edit, View, and Help menus">
+  ![MenuBar widget](/screenshots/menu_bar.png)
+</Frame>
+
+```zig
+const bar = try win.menuBar(&.{
+    try win.menu(.{ .title = "File", .items = file_items }),
+    try win.menu(.{ .title = "Edit", .items = &.{} }),
+    try win.menu(.{ .title = "View", .items = &.{} }),
+    try win.menu(.{ .title = "Help", .items = &.{} }),
+});
+```
+
+---
+
+## Menu
+
+<Badge>Qt: QMenu / Menu / ContextMenu / MenuSeparator</Badge>
+
+Pop-up or drop-down list of `MenuItem` entries supporting plain items, separators (`.separator = true`), icons (`.icon_path`), nested submenus (`.submenu`), and shared `Action` pointers (`.action`). Attach a `*Menu` to any widget's `.context_menu` field to expose it as a context menu.
+
+<Frame caption="Standalone Menu button">
+  ![Menu widget](/screenshots/menu.png)
+</Frame>
+
+```zig
+const actions_menu = try win.menu(.{
+    .title = "Actions ▾",
+    .items = &.{
+        .{ .text = "New File", .on_click = onNew },
+        .{ .text = "Open...", .on_click = onOpen },
+        .{ .separator = true },
+        .{ .text = "Export", .on_click = onExport },
+    },
+});
+actions_menu.activate(0);
+```
+
+---
+
+## ToolBar
+
+<Badge>Qt: QToolBar / ToolBar / ToolSeparator</Badge>
+
+Horizontal strip of action controls with automatic overflow calculation when `setWidth(width)` shrinks below the sum of child widths.
+
+<Frame caption="ToolBar with four ToolButton actions">
+  ![ToolBar widget](/screenshots/tool_bar.png)
+</Frame>
+
+```zig
+const tb = try win.toolBar(&.{
+    .{ .tool_button = try win.toolButton(.{ .label = "New" }) },
+    .{ .tool_button = try win.toolButton(.{ .label = "Open" }) },
+    .{ .tool_button = try win.toolButton(.{ .label = "Save" }) },
+    .{ .tool_button = try win.toolButton(.{ .label = "Build" }) },
+});
+tb.setWidth(240);
+```
+
+**Key fields & methods:** `.children`, `.visible_count`, `setWidth(u32)`.
+
+---
+
+## StatusBar
+
+<Badge>Qt: QStatusBar</Badge>
+
+Single-line footer bar supporting persistent text (`setText`) and transient messages (`showMessage` / `clearMessage`).
+
+<Frame caption="StatusBar showing build status">
+  ![StatusBar widget](/screenshots/status_bar.png)
+</Frame>
+
+```zig
+const status = try win.statusBar("Ready — 0 warnings, 0 errors");
+status.showMessage("Saved file");
+status.clearMessage(); // restores "Ready — 0 warnings, 0 errors"
+```
+
+**Key fields & methods:** `setText(text)`, `showMessage(text)`, `clearMessage()`, `currentText()`.
+
+---
+
+## DockWidget
+
+<Badge>Qt: QDockWidget</Badge>
+
+Titled dockable panel placed on a `.side` (`.left`, `.right`, `.top`, `.bottom`) of a `MainWindow` or used standalone.
+
+<Frame caption="DockWidget hosting an Inspector form">
+  ![DockWidget widget](/screenshots/dock_widget.png)
+</Frame>
+
+```zig
+const inspector = try win.dockWidget(.{
+    .title = "Inspector",
+    .side = .right,
+    .child = .{ .form = inspector_form },
+});
+```
+
+---
+
+## Action & ActionGroup
+
+<Badge>Qt: QAction / QActionGroup</Badge>
+
+Create reusable commands with `app.action(...)` and group mutually exclusive checkable actions with `app.actionGroup(true)`:
+
+```zig
+const left = try app.action(.{ .text = "Align Left", .shortcut = "Ctrl+L", .on_trigger = onLeft });
+const center = try app.action(.{ .text = "Align Center", .shortcut = "Ctrl+E", .on_trigger = onCenter });
+
+const group = try app.actionGroup(true);
+try group.add(left);
+try group.add(center);
+left.trigger(); // marks left checked and unchecks center
+```

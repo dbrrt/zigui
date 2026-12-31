@@ -33,15 +33,29 @@ hello:
 
 # Format all Zig sources in place
 fmt:
-    zig fmt build.zig build.zig.zon src examples tests
+    zig fmt build.zig build.zig.zon src examples tests tools
 
 # Verify formatting without rewriting files
 fmt-check:
-    zig fmt --check build.zig build.zig.zon src examples tests
+    zig fmt --check build.zig build.zig.zon src examples tests tools
 
 # Run the widget gallery
 gallery:
     zig build run-gallery -Dbackend={{ backend }}
+
+# Capture native Cocoa screenshots of every component into docs/screenshots/
+screenshots:
+    zig build screenshots -Dbackend=cocoa
+
+# Validate and check links/accessibility of the OpenMint documentation site
+docs-check:
+    omint validate docs
+    omint broken-links docs --check-anchors
+    omint a11y docs
+
+# Preview the OpenMint documentation site locally
+docs-dev:
+    omint dev docs
 
 # Build with every backend that links on this machine
 build-all:

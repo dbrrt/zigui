@@ -183,6 +183,9 @@ Parity means a caller can build the same screen with a zigui widget, layout, dia
 | dock tabbing | 148 |
 | print dialogs | 149 |
 | parity checklist | 150 |
+| native component screenshots | 151 |
+| OpenMint component documentation | 152 |
+| GitHub Pages docs deployment | 153 |
 
 `QApplication`, `QWidget`, `QPushButton`, `QCheckBox`, `QComboBox`, `QSlider`, `QLineEdit`, `QLabel`, `QHBoxLayout`, `QVBoxLayout`, `QBoxLayout`, `QFormLayout`, `Button`, `CheckBox`, `ComboBox`, `Slider`, `TextField`, `Label`, and `AbstractButton` are already in the tree.
 
@@ -1724,6 +1727,36 @@ A docs page lists every Qt component in the coverage table and the zigui type th
 - Gate: every row in the coverage table above appears on the page with a zigui name.
 - Done when: the page matches this file and the public API.
 
+### 151 — Native component screenshots
+
+Automated capture of every visual component and full-window demo on native macOS Cocoa Aqua.
+
+- In: `tools/screenshots.zig`, `zig build screenshots`, `docs/screenshots/*.png` (81 PNGs), comptime coverage check over every `zigui.Widget` variant.
+- Out: manual screenshot capture.
+- Depends: 132, 136.
+- Gate: `zig build screenshots` succeeds with zero leaks and covers every `Widget` variant at comptime.
+- Done when: all 81 PNGs are generated under `docs/screenshots/`.
+
+### 152 — OpenMint component documentation
+
+A static documentation site in `docs/` using OpenMint (`docs/docs.json` + MDX) documenting every component with its screenshot, Zig usage snippet, key fields/methods, and Qt equivalent.
+
+- In: `docs/docs.json`, `docs/logo*.svg`, guides, 11 component catalog pages, API reference, and frontmatter on `docs/qt-parity.md`.
+- Out: custom web framework code.
+- Depends: 150, 151.
+- Gate: `omint validate docs`, `omint broken-links docs --check-anchors`, and `omint a11y docs` report zero errors; all 81 screenshots are referenced.
+- Done when: `omint build docs` succeeds cleanly.
+
+### 153 — GitHub Pages docs deployment
+
+Automated PR documentation checks and GitHub Pages publishing via `dbrrt/openmint@v0.1.1`.
+
+- In: `.github/workflows/docs.yml`, `.github/workflows/pages.yml`.
+- Out: manual site uploads.
+- Depends: 152.
+- Gate: workflows pass validation and build the site with the configured `base-path`.
+- Done when: both workflows are in `.github/workflows/`.
+
 ---
 
 ## Deferred
@@ -1737,6 +1770,6 @@ A docs page lists every Qt component in the coverage table and the zigui type th
 
 ## Order
 
-`001` through `150` landed.
+`001` through `153` landed.
 
 A wave that misses its gate does not start the waves that depend on it.

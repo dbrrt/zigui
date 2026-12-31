@@ -724,7 +724,9 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
         .search_field => |w| return field(env, parent, node, "NSSearchField", w.value, w.placeholder),
         .key_sequence => |w| {
             const p = field(env, parent, node, "NSTextField", w.sequence, "Press a shortcut");
-            send(void, p.view, "setEditable:", .{false});
+            // AppKit refuses first responder on a non-editable NSTextField;
+            // `input.key` intercepts key presses before the field editor sees them.
+            send(void, p.view, "setEditable:", .{true});
             send(void, p.view, "setSelectable:", .{true});
             return p;
         },
@@ -2029,6 +2031,7 @@ pub fn typed(env: *Env, view: Obj) void {
     switch (p.node orelse return) {
         .text_input => |w| onInputTyped(p, w),
         inline .text_area, .search_field, .text_edit => |w| w.notifyChanged(getText(p.control())),
+        .key_sequence => |w| setText(p.view, w.sequence),
         .spin_box, .double_spin_box => typedSpin(p),
         .dropdown => |w| w.typeText(getText(p.view)),
         else => {},
@@ -2152,10 +2155,15 @@ pub fn setCellValue(env: *Env, table: Obj, value: Id, column: Id, row: usize) vo
             send(void, table, "reloadData", .{});
         },
         .table => |w| {
-            const editing = w.editing orelse return;
-            _ = column;
+            // AppKit posts `controlTextDidEndEditing:` before calling the
+            // data source, which may have cleared `w.editing` already.
+            const index = columnIndex(column);
+            if (index < heads(w)) return;
+            const at = if (w.editing) |e| e.row else tableRow(w, row) orelse return;
+            const col = if (w.editing) |e| e.column else index - heads(w);
             const text = o.slice(value);
-            if (std.mem.eql(u8, text, w.cell(editing.row, editing.column))) return w.cancelEdit();
+            if (std.mem.eql(u8, text, w.cell(at, col))) return w.cancelEdit();
+            if (w.editing == null) w.beginEdit(at, col);
             const arena = w.arena orelse return;
             w.commitEdit(arena.dupeZ(u8, text) catch return);
         },

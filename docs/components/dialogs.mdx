@@ -1,0 +1,99 @@
+---
+title: Dialogs & Top-Level
+description: Custom dialogs, splash screens, system tray icons, and standard native OS dialogs on App.
+icon: message-square
+---
+
+Top-level auxiliary windows and platform-native modal dialogs.
+
+## Dialog
+
+<Badge>Qt: QDialog / Dialog</Badge>
+
+Custom top-level dialog window created via `app.createDialog(title, content)`. Set `.modal = true` to block input and shortcuts on other windows while open.
+
+<Frame caption="Native Dialog window with a prompt and DialogButtonBox">
+  ![Dialog window](/screenshots/dialog.png)
+</Frame>
+
+```zig
+const body = try win.box(.{
+    .orientation = .vertical,
+    .spacing = 12,
+    .children = &.{
+        .{ .label = try win.label(.{ .text = "Save changes to Untitled.zig before closing?" }) },
+        .{ .dialog_button_box = try win.dialogButtonBox(.{ .ok = true, .cancel = true }) },
+    },
+});
+const dialog = try app.createDialog("Save Document", .{ .box = body });
+dialog.modal = true;
+dialog.open();
+// Later:
+dialog.close();
+```
+
+**Key fields & methods:** `.title`, `.content`, `.modal`, `.open_flag`, `.on_close`, `open()`, `close()`.
+
+---
+
+## SplashScreen
+
+<Badge>Qt: QSplashScreen</Badge>
+
+Borderless startup window displaying a status `.message` (and optional `.image_path`) while an application initializes.
+
+<Frame caption="SplashScreen displaying startup progress text">
+  ![SplashScreen window](/screenshots/splash_screen.png)
+</Frame>
+
+```zig
+var splash = zigui.SplashScreen{
+    .message = "Loading zigui workspace...",
+};
+splash.show();
+// ... initialize application ...
+splash.finish();
+```
+
+**Key fields & methods:** `.message`, `.image_path`, `.visible`, `show()`, `finish()`.
+
+---
+
+## Standard OS dialogs on App
+
+`App` exposes blocking helpers that open native platform panels on GTK4, Win32, and Cocoa, and read scripted responses (`app.pending_*`) under the headless backend:
+
+| Method | Qt equivalent | Returns | Headless test hook |
+| --- | --- | --- | --- |
+| `app.messageBox(kind, text)` | `QMessageBox` | `DialogButton` | `app.pending_button` |
+| `app.inputText(prompt)` | `QInputDialog` | `?[]const u8` | `app.pending_text` |
+| `app.inputInt(prompt)` | `QInputDialog` | `?i32` | `app.pending_int` |
+| `app.inputItem(items)` | `QInputDialog` | `?usize` | `app.pending_button` |
+| `app.fileDialog(mode)` | `QFileDialog` (`.open`, `.save`, `.directory`) | `?[:0]const u8` | `app.pending_path` |
+| `app.colorDialog()` | `QColorDialog` | `?Color` | `app.pending_color` |
+| `app.fontDialog()` | `QFontDialog` | `?FontChoice` | `app.pending_font` |
+| `app.showError(text, hide_again)` | `QErrorMessage` | `bool` | `app.error_shown` |
+| `app.printDialog()` | `QPrintDialog` | `?[:0]const u8` | `app.pending_page` |
+| `app.pageSetupDialog()` | `QPageSetupDialog` | `?[:0]const u8` | `app.pending_page` |
+
+```zig
+if (app.fileDialog(.open)) |path| {
+    std.debug.print("opened: {s}\n", .{path});
+}
+
+if (app.messageBox(.question, "Discard unsaved changes?") == .yes) {
+    app.quit();
+}
+```
+
+---
+
+## SystemTrayIcon
+
+<Badge>Qt: QSystemTrayIcon</Badge>
+
+Represents a status-bar / notification-area icon with an optional tooltip and activation callback (`show()`, `activate()`).
+
+<Note>
+  `SystemTrayIcon` is tracked in state and exercised by headless tests; native tray display is currently a no-op across GTK4, Win32, and Cocoa (see [Native limits](/qt-parity#native-limits)).
+</Note>

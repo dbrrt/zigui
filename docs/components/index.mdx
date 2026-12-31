@@ -1,0 +1,61 @@
+---
+title: Component catalog
+description: Visual guide to every widget, container, data view, and dialog in zigui.
+icon: grid-2x2
+---
+
+`zigui` includes **74 `Widget` union variants**, plus `Dialog`, `SplashScreen`, `SystemTrayIcon`, and native system dialogs on `App`. Every visual component is captured natively on macOS Cocoa Aqua using `zig build screenshots`.
+
+<Columns cols={2}>
+  <Card title="Text & Input" icon="text-cursor-input" href="/components/text-input">
+    `Label`, `TextInput`, `SearchField`, `TextArea`, `TextEdit`, `TextBrowser`, `KeySequenceEdit`
+  </Card>
+  <Card title="Choices" icon="check-square" href="/components/choices">
+    `Dropdown`, `FontComboBox`, `Checkbox`, `RadioGroup`, `Switch`
+  </Card>
+  <Card title="Buttons" icon="mouse-pointer-click" href="/components/buttons">
+    `Button`, `ToolButton`, `CommandLinkButton`, `RoundButton`, `DelayButton`, `TabButton`, `DialogButtonBox`
+  </Card>
+  <Card title="Values & Indicators" icon="sliders-horizontal" href="/components/values">
+    `Slider`, `RangeSlider`, `SpinBox`, `DoubleSpinBox`, `Dial`, `ProgressBar`, `BusyIndicator`, `ScrollBar`, `ScrollIndicator`, `LCDNumber`, `PageIndicator`, `Tumbler`
+  </Card>
+  <Card title="Dates & Calendars" icon="calendar" href="/components/dates">
+    `DatePicker`, `TimePicker`, `DateTimePicker`, `CalendarWidget`, `MonthGrid`, `DayOfWeekRow`, `WeekNumberColumn`
+  </Card>
+  <Card title="Layouts & Containers" icon="layout-grid" href="/components/layouts">
+    `Box`, `Form`, `Grid`, `Spacer`, `Frame`, `GroupBox`, `Pane`, `Stack`, `TabBar`, `TabWidget`, `ToolBox`, `Splitter`, `ScrollArea`, `SizeGrip`
+  </Card>
+  <Card title="Navigation & Flow" icon="compass" href="/components/navigation">
+    `Drawer`, `Page`, `StackView`, `SwipeView`, `Wizard`, `Popup`
+  </Card>
+  <Card title="Data Views" icon="table" href="/components/data-views">
+    `List`, `Table`, `Tree`, `ColumnView`, `UndoView`, plus `StringListModel`, `FileSystemModel`, `UndoStack`, `Mapper`
+  </Card>
+  <Card title="Window Chrome" icon="panel-top" href="/components/window-chrome">
+    `MainWindow`, `MenuBar`, `Menu`, `ToolBar`, `StatusBar`, `DockWidget`, `Action`, `ActionGroup`
+  </Card>
+  <Card title="Dialogs & Top-Level" icon="message-square" href="/components/dialogs">
+    `Dialog`, `SplashScreen`, `SystemTrayIcon`, and `App` native dialogs (`messageBox`, `inputText`, `fileDialog`, `colorDialog`, `fontDialog`, `printDialog`)
+  </Card>
+  <Card title="Graphics & Special" icon="shapes" href="/components/graphics">
+    `GraphicsView`, `GraphicsScene`, `MdiArea`, `RubberBand`, `FocusFrame`, `GpuView`
+  </Card>
+</Columns>
+
+## Shared widget properties
+
+Most widgets share a common set of fields and methods:
+
+| Member | Purpose |
+| --- | --- |
+| `.enabled` / `setEnabled(bool)` | Disables user input while keeping the widget in layout. |
+| `.valid` / `setValid(bool)` | Marks an input widget as invalid (visual styling without imposing validation logic). |
+| `.tooltip` / `setTooltip([:0]const u8)` | Hover tooltip text. |
+| `.whats_this` | Contextual help text shown when `Window.whats_this_mode` is active. |
+| `.focused` / `setFocus()` / `.on_focus` | Keyboard focus state and change notification. |
+| `.on_key` / `.on_pointer` / `.on_wheel` / `.on_drop` / `.on_gesture` | Input event handlers. |
+| `.accessible_name` / `.accessible_role` | Accessibility metadata exposed to platform screen readers. |
+| `.cursor` | Hover cursor shape (`.arrow`, `.hand`, `.text`, `.wait`). |
+| `.h_policy` / `.v_policy` | Layout sizing policy (`.fixed`, `.minimum`, `.expand`). |
+| `.context_menu` | Optional `*Menu` opened on context-menu request. |
+| `.ctx` | User context pointer passed to every callback on the widget. |

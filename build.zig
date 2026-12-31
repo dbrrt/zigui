@@ -123,6 +123,27 @@ pub fn build(b: *std.Build) void {
     nativeTests(b, mod, backend, .gtk4);
     nativeTests(b, mod, backend, .win32);
     nativeTests(b, mod, backend, .cocoa);
+
+    // Captures a PNG of every visual widget into docs/screenshots/.
+    const screenshots_step = b.step("screenshots", "Capture screenshots of every visual component (Cocoa)");
+    if (backend == .cocoa) {
+        const exe = b.addExecutable(.{
+            .name = "zigui-screenshots",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("tools/screenshots.zig"),
+                .target = mod.resolved_target,
+                .optimize = mod.optimize,
+                .imports = &.{.{ .name = "zigui", .module = mod }},
+            }),
+        });
+        if (mod.import_table.get("objc")) |objc| exe.root_module.addImport("objc", objc);
+        const run = b.addRunArtifact(exe);
+        run.has_side_effects = true;
+        if (b.args) |args| run.addArgs(args);
+        screenshots_step.dependOn(&run.step);
+    } else {
+        screenshots_step.dependOn(&b.addFail("screenshots needs -Dbackend=cocoa on macOS").step);
+    }
 }
 
 fn nativeTests(b: *std.Build, mod: *std.Build.Module, backend: Backend, wanted: Backend) void {

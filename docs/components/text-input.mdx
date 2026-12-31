@@ -1,0 +1,180 @@
+---
+title: Text & Input
+description: Static text, single-line and multi-line editors, rich text, search fields, and shortcut capture.
+icon: text-cursor-input
+---
+
+Text display and text entry widgets in `zigui`. Text editors store incoming content inside an arena-allocated buffer on the widget so values stay valid across native callbacks.
+
+## Label
+
+<Badge>Qt: QLabel / Label</Badge>
+
+Displays static text or an image (`image_path`), with optional word wrapping (`wrap`) and horizontal/vertical alignment (`h_align`, `v_align`).
+
+<Frame caption="Label with plain, centered, and wrapped text">
+  ![Label widget](/screenshots/label.png)
+</Frame>
+
+```zig
+const title = try win.label(.{ .text = "Plain label text" });
+const centered = try win.label(.{ .text = "Centered alignment", .h_align = .center });
+const wrapped = try win.label(.{
+    .text = "Long text wraps cleanly across lines when wrap is enabled.",
+    .wrap = true,
+});
+title.setText("Updated title");
+```
+
+**Key fields & methods:** `.text`, `.wrap`, `.image_path`, `.h_align`, `.v_align`, `.drag_text`, `setText(text)`.
+
+---
+
+## TextInput
+
+<Badge>Qt: QLineEdit / TextField / QCompleter</Badge>
+
+Single-line text editor with placeholder text, maximum length (`max_length`), read-only mode (`read_only`), echo modes (`echo`), and prefix completions (`completions`).
+
+<Frame caption="TextInput with value and placeholder">
+  ![TextInput widget](/screenshots/text_input.png)
+</Frame>
+
+```zig
+const name = try win.textInput(.{
+    .value = "Jordan Hale",
+    .placeholder = "Full name",
+    .max_length = 64,
+    .completions = &.{ "Jordan Hale", "Jordan Lee" },
+    .on_change = onNameChanged,
+});
+// Programmatic update (silent):
+name.setText("Ada Lovelace");
+// Test simulation (fires on_change):
+name.typeText("Grace Hopper");
+```
+
+**Key fields & methods:** `.value`, `.placeholder`, `.max_length`, `.read_only`, `.echo`, `.completions`, `.valid`, `setText`, `setValid`, `typeText`, `matchingCompletions`, `chooseCompletion`.
+
+### Password & echo modes
+
+Set `.password = true` (or `.echo = .password`, `.no_echo`, `.password_on_edit`) to mask entered characters.
+
+<Frame caption="TextInput with password masking enabled">
+  ![TextInput password mode](/screenshots/password.png)
+</Frame>
+
+```zig
+const secret = try win.textInput(.{
+    .value = "hunter2!",
+    .password = true,
+});
+```
+
+---
+
+## SearchField
+
+<Badge>Qt: SearchField</Badge>
+
+Single-line search input with a clear action and native search styling.
+
+<Frame caption="SearchField with text and search glyph">
+  ![SearchField widget](/screenshots/search_field.png)
+</Frame>
+
+```zig
+const search = try win.searchField(.{
+    .value = "zigui",
+    .placeholder = "Search...",
+    .on_change = onSearch,
+});
+search.clear();
+```
+
+**Key fields & methods:** `.value`, `.placeholder`, `.on_change`, `setText`, `typeText`, `clear`.
+
+---
+
+## TextArea
+
+<Badge>Qt: QPlainTextEdit / TextArea</Badge>
+
+Multi-line plain text editor preserving embedded newlines. Uses `Window.default_textarea_capacity` (4096 bytes) by default unless you supply a custom `.buffer`.
+
+<Frame caption="TextArea displaying multi-line text">
+  ![TextArea widget](/screenshots/text_area.png)
+</Frame>
+
+```zig
+const notes = try win.textArea(.{
+    .value = "First line of notes.\nSecond line with details.\nThird line.",
+    .placeholder = "Write notes...",
+    .on_change = onNotesChanged,
+});
+```
+
+**Key fields & methods:** `.value`, `.placeholder`, `.valid`, `.on_change`, `setText`, `setValid`, `typeText`.
+
+---
+
+## TextEdit
+
+<Badge>Qt: QTextEdit</Badge>
+
+Rich multi-line text editor supporting bold and italic character spans over its text buffer.
+
+<Frame caption="TextEdit with bold and italic spans">
+  ![TextEdit widget](/screenshots/text_edit.png)
+</Frame>
+
+```zig
+const edit = try win.textEdit(.{ .value = "Bold and italic rich text editor." });
+edit.setBold(0, 4);
+edit.setItalic(9, 15);
+```
+
+**Key fields & methods:** `.value`, `.on_change`, `setText`, `typeText`, `setBold(start, end)`, `setItalic(start, end)`, `boldSpan()`.
+
+---
+
+## TextBrowser
+
+<Badge>Qt: QTextBrowser</Badge>
+
+Read-only HTML viewer supporting headings, bold/italic formatting, lists, and clickable links via `on_link`.
+
+<Frame caption="TextBrowser rendering HTML headings, formatting, links, and list items">
+  ![TextBrowser widget](/screenshots/text_browser.png)
+</Frame>
+
+```zig
+const browser = try win.textBrowser(.{
+    .html = "<h2>Release notes</h2><p>Supports <b>bold</b>, <i>italic</i>, and <a href=\"https://ziglang.org\">links</a>.</p>",
+    .on_link = onLinkClicked,
+});
+```
+
+**Key fields & methods:** `.html`, `.on_link`, `activateLink(href)`.
+
+---
+
+## KeySequenceEdit
+
+<Badge>Qt: QKeySequenceEdit</Badge>
+
+Captures keyboard shortcut chords formatted as `"Ctrl+Shift+P"`, matching the syntax used by `Action.shortcut`.
+
+<Frame caption="KeySequenceEdit showing a captured shortcut chord">
+  ![KeySequenceEdit widget](/screenshots/key_sequence_edit.png)
+</Frame>
+
+```zig
+const shortcut = try win.keySequenceEdit(.{
+    .sequence = "Ctrl+Shift+P",
+    .on_change = onShortcutChanged,
+});
+shortcut.record("Ctrl+S");
+```
+
+**Key fields & methods:** `.sequence`, `.on_change`, `setSequence`, `record`.

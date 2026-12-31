@@ -1,0 +1,52 @@
+---
+title: Screenshots
+description: How native component screenshots are generated and checked for completeness.
+icon: camera
+---
+
+Every component screenshot in this documentation site is captured directly from real native controls rendered by `zigui` using `tools/screenshots.zig`.
+
+## Regenerating screenshots
+
+On macOS, run:
+
+```bash
+zig build screenshots
+```
+
+This compiles and executes `tools/screenshots.zig` against the native Cocoa backend in standard macOS Aqua appearance, writing **81 PNG files** into `docs/screenshots/`:
+
+- **4 full-window examples** (`hello`, `counter`, `form`, `gallery`)
+- **74 widget variants** covering every member of `zigui.Widget`
+- **3 additional top-level / variant captures** (`password`, `dialog`, `splash_screen`)
+
+## Compile-time coverage guarantee
+
+`tools/screenshots.zig` includes a `comptime` verification block over `@typeInfo(zigui.Widget).@"union".fields`:
+
+```zig tools/screenshots.zig
+comptime {
+    @setEvalBranchQuota(20_000);
+    const fields = @typeInfo(Widget).@"union".fields;
+    for (fields) |f| {
+        const tag = @field(std.meta.Tag(Widget), f.name);
+        if (tag == .popup) continue; // Captured by `runPopupShot`.
+        var found = false;
+        for (shots) |s| {
+            for (s.covers) |c| {
+                if (c == tag) found = true;
+            }
+        }
+        if (!found) @compileError("missing screenshot for widget: " ++ f.name);
+    }
+}
+```
+
+Whenever a new widget variant is added to `zigui.Widget`, `zig build screenshots` refuses to compile until a matching screenshot builder is added to `tools/screenshots.zig`.
+
+## How capture works
+
+1. The runner creates one `App` and `Window` and forces `NSAppearanceNameAqua` so output is consistent regardless of the host macOS dark-mode setting.
+2. Each `Shot` builds its widget subtree, attaches it with `win.setContent`, resizes the window, and pumps the `NSRunLoop` briefly so AppKit completes layout and display.
+3. AppKit's `bitmapImageRepForCachingDisplayInRect:` and `cacheDisplayInRect:toBitmapImageRep:` render the `NSView` hierarchy directly to an in-memory bitmap and encode it as PNG — no screen-recording permissions or external screenshot tools are required.
+4. Before exiting, `std.heap.DebugAllocator` verifies that zero bytes leaked across all 81 captures.
