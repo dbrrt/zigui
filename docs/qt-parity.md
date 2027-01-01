@@ -167,13 +167,13 @@ Everything not listed here has a native peer on GTK4, Win32, and Cocoa.
 
 | Feature | GTK4 | Win32 | Cocoa |
 | --- | --- | --- | --- |
-| `SystemTrayIcon` | not shown | not shown | not shown |
+| `SystemTrayIcon` | not shown | not shown | yes, in the menu bar |
 | `stay_on_top` | ignored, GTK4 has no such call | yes | yes |
 | `minimizable`, `maximizable` | `false` swaps the title bar for a header bar | yes | yes |
 | `Window.icon` | name of a themed icon | `.ico` file | picture file, sets the Dock icon |
 | `Label.image_path` | yes | not shown | yes |
-| `Label.v_align` | yes | ignored | ignored |
-| Button and list icons | yes | `.ico` and `.bmp` | yes, but not on rows with check marks |
+| `Label.v_align` | yes | ignored | yes |
+| Button and list icons | yes | `.ico` and `.bmp` | yes |
 | Menu icons | yes | not shown | yes |
 | Pictures in scenes and splash screens | yes | `.bmp` | yes |
 | `on_drop`, `drag_text` | yes | no | yes |

@@ -120,6 +120,7 @@ fn newWindow(env: *widgets.Env, owner: @FieldType(classes.Root, "owner"), title:
     send(void, window, "setAutorecalculatesKeyViewLoop:", .{true});
     send(void, window, "setAcceptsMouseMovedEvents:", .{true});
     send(void, window, "setDelegate:", .{env.target});
+    if (o.responds(window, "setTitlebarAppearsTransparent:")) send(void, window, "setTitlebarAppearsTransparent:", .{true});
     if (env.palette != null) send(void, window, "setBackgroundColor:", .{widgets.nsColor(env.windowColor())});
     return window;
 }
@@ -208,6 +209,52 @@ pub fn hideSplash(splash: *extra.SplashScreen) void {
     o.release(window);
 }
 
+/// An item at the right of the menu bar. Like a splash, it may come before
+/// there is an `App`.
+pub fn showTray(tray: *extra.SystemTrayIcon) void {
+    if (tray.native != null) return;
+    const pool = send(Id, send(Id, o.class("NSAutoreleasePool"), "alloc", .{}), "init", .{});
+    defer send(void, pool, "drain", .{});
+    _ = application();
+    classes.defineTray();
+    const as_wide_as_needed = -1.0;
+    const bar = send(Id, o.class("NSStatusBar"), "systemStatusBar", .{});
+    const item = send(Id, bar, "statusItemWithLength:", .{@as(f64, as_wide_as_needed)}) orelse return;
+    o.retain(item);
+    const face = trayFace(item);
+    if (widgets.loadIcon(tray.icon_path)) |image| {
+        send(void, face, "setImage:", .{image});
+    } else {
+        // Without a picture there would be nothing to click.
+        send(void, face, "setTitle:", .{o.string(if (tray.tooltip.len > 0) tray.tooltip else "•")});
+    }
+    if (tray.tooltip.len > 0) send(void, face, "setToolTip:", .{o.string(tray.tooltip)});
+    // Controls do not keep their target, so `hideTray` lets go of it.
+    const target = send(Id, send(Id, o.class(classes.tray_class), "alloc", .{}), "init", .{}).?;
+    o.setContext(target, classes.tray_class, tray);
+    send(void, face, "setTarget:", .{target});
+    send(void, face, "setAction:", .{o.sel("activate:")});
+    tray.native = item;
+}
+
+/// Since macOS 10.10 an item has a button that takes what it took itself.
+fn trayFace(item: Obj) Obj {
+    return if (o.responds(item, "button")) send(Id, item, "button", .{}) orelse item else item;
+}
+
+pub fn hideTray(tray: *extra.SystemTrayIcon) void {
+    const item = tray.native orelse return;
+    tray.native = null;
+    const face = trayFace(item);
+    const target = send(Id, face, "target", .{});
+    send(void, face, "setTarget:", .{null});
+    if (target) |object| o.setContext(object, classes.tray_class, null);
+    send(void, send(Id, o.class("NSStatusBar"), "systemStatusBar", .{}), "removeStatusItem:", .{item});
+    // Not at once: this may be running inside the click.
+    _ = send(Id, target, "autorelease", .{});
+    _ = send(Id, item, "autorelease", .{});
+}
+
 pub fn setPalette(app: *App, palette: model.Palette) void {
     const env = app.backend_ctx.ready(app) catch return;
     env.palette = palette;
@@ -267,8 +314,8 @@ pub const Context = struct {
             .target = target,
             .font = send(Id, fonts, "systemFontOfSize:", .{normal}).?,
             .bold = send(Id, fonts, "boldSystemFontOfSize:", .{normal}).?,
-            .title = send(Id, fonts, "boldSystemFontOfSize:", .{17.0}).?,
-            .lcd = send(Id, fonts, "userFixedPitchFontOfSize:", .{24.0}).?,
+            .title = send(Id, fonts, "boldSystemFontOfSize:", .{22.0}).?,
+            .lcd = digits(fonts, 26.0),
         };
         for ([_]Obj{ env.font, env.bold, env.title, env.lcd }) |font| o.retain(font);
         o.setContext(target, widgets.target_class, env);
@@ -331,6 +378,14 @@ pub const Context = struct {
         send(void, window, "makeKeyAndOrderFront:", .{null});
     }
 };
+
+/// The system font with digits of one width, where there is one.
+fn digits(fonts: Obj, size: f64) Obj {
+    // New in macOS 10.11.
+    if (!o.responds(fonts, "monospacedDigitSystemFontOfSize:weight:")) return send(Id, fonts, "userFixedPitchFontOfSize:", .{size}).?;
+    const medium = 0.23;
+    return send(Id, fonts, "monospacedDigitSystemFontOfSize:weight:", .{ size, @as(f64, medium) }).?;
+}
 
 /// Without this menu the usual shortcuts do nothing: AppKit finds Command-C
 /// and the like by their menu entries.

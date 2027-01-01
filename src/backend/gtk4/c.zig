@@ -394,6 +394,7 @@ pub extern fn cairo_scale(cr: *Cairo, x: f64, y: f64) void;
 pub extern fn cairo_set_source_rgba(cr: *Cairo, r: f64, g: f64, b: f64, a: f64) void;
 pub extern fn cairo_set_source_surface(cr: *Cairo, surface: *anyopaque, x: f64, y: f64) void;
 pub extern fn cairo_set_line_width(cr: *Cairo, width: f64) void;
+pub extern fn cairo_set_line_cap(cr: *Cairo, cap: c_int) void;
 pub extern fn cairo_new_path(cr: *Cairo) void;
 pub extern fn cairo_move_to(cr: *Cairo, x: f64, y: f64) void;
 pub extern fn cairo_line_to(cr: *Cairo, x: f64, y: f64) void;

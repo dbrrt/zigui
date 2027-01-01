@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Waves `154` through `156`, on Cocoa: `Label.v_align` places text, list icons show on rows with check marks, and `SystemTrayIcon` appears in the menu bar. `SystemTrayIcon.hide` is new on every backend.
 - Waves `151` through `153`: native Cocoa screenshot runner (`tools/screenshots.zig`, `zig build screenshots`) with comptime coverage verification across all `zigui.Widget` variants generating 81 PNGs in `docs/screenshots/`; complete OpenMint documentation site in `docs/` covering guides, all components with screenshots, and API reference; GitHub Actions workflows (`.github/workflows/docs.yml` and `.github/workflows/pages.yml`) checking and deploying the site to GitHub Pages via `dbrrt/openmint@v0.1.1`.
 - Waves `016` through `150`: SpinBox, DoubleSpinBox, ProgressBar, ScrollBar, Dial, Switch, ToolButton, CommandLinkButton, RoundButton, DelayButton, LCDNumber, SearchField, FontComboBox, KeySequenceEdit, RangeSlider, ScrollIndicator, BusyIndicator, PageIndicator, Grid, Spacer, Frame, GroupBox, Pane, Stack, TabBar, TabWidget, ToolBox, Splitter, ScrollArea, SizeGrip, List, Table, Tree, ColumnView, dialogs, MainWindow chrome, TextEdit, CalendarWidget, GraphicsView, GpuView, and the remaining Qt parity surface in [`WAVES.md`](WAVES.md).
 - Label wrap, image, and alignment. TextInput max length, read-only, echo modes, and completions. Editable Dropdown.
@@ -34,6 +35,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Restyled widgets on GTK4, Win32, and Cocoa: rounded group boxes and frames, capsule tracks with white knobs on dials and range sliders, and softer borders. Cocoa also gets large push buttons, SF Symbols in tool boxes and command links, rounded scroll views, inset lists, and a transparent title bar.
 - GTK 4.10 is the oldest GTK4 supported.
 - `WeekNumberColumn.weekNumber` returns the ISO 8601 week.
 - Backend contract: `setWindowContent` also takes the content it replaces.

@@ -38,6 +38,31 @@ fn dot(cr: *c.Cairo, x: f64, y: f64, radius: f64) void {
     c.cairo_fill(cr);
 }
 
+/// A bar with round ends, along its longer side.
+fn capsule(cr: *c.Cairo, x: f64, y: f64, width: f64, height: f64) void {
+    if (width <= 0 or height <= 0) return;
+    const r = @min(width, height) / 2;
+    c.cairo_new_path(cr);
+    if (width >= height) {
+        c.cairo_arc(cr, x + r, y + r, r, 0.5 * pi, 1.5 * pi);
+        c.cairo_arc(cr, x + width - r, y + r, r, 1.5 * pi, 2.5 * pi);
+    } else {
+        c.cairo_arc(cr, x + r, y + r, r, pi, 2 * pi);
+        c.cairo_arc(cr, x + r, y + height - r, r, 0, pi);
+    }
+    c.cairo_fill(cr);
+}
+
+/// The white handle of a slider, with its shadow.
+fn knob(cr: *c.Cairo, x: f64, y: f64, radius: f64) void {
+    for ([_]f64{ 1.5, 1, 0.5 }) |spread| {
+        c.cairo_set_source_rgba(cr, 0, 0, 0, 0.1);
+        dot(cr, x, y + 0.5, radius + spread);
+    }
+    c.cairo_set_source_rgba(cr, 1, 1, 1, 1);
+    dot(cr, x, y, radius);
+}
+
 fn fraction(value: f64, min: f64, max: f64) f64 {
     return if (max > min) std.math.clamp((value - min) / (max - min), 0, 1) else 0;
 }
@@ -69,10 +94,12 @@ pub fn dial(w: *extra.Dial) *c.Widget {
 fn paintDial(w: *extra.Dial, g: *c.Widget, cr: *c.Cairo, width: f64, height: f64) void {
     const x = width / 2;
     const y = height / 2;
-    const radius = @min(x, y) - 5;
+    const radius = @min(x, y) - 7;
     const angle = dial_start + dial_sweep * fraction(w.value, w.min, w.max);
+    const round_cap = 1;
     c.cairo_set_line_width(cr, 5);
-    ink(g, cr, 0.2);
+    c.cairo_set_line_cap(cr, round_cap);
+    ink(g, cr, 0.12);
     c.cairo_new_path(cr);
     c.cairo_arc(cr, x, y, radius, dial_start, dial_start + dial_sweep);
     c.cairo_stroke(cr);
@@ -80,8 +107,7 @@ fn paintDial(w: *extra.Dial, g: *c.Widget, cr: *c.Cairo, width: f64, height: f64
     c.cairo_new_path(cr);
     c.cairo_arc(cr, x, y, radius, dial_start, angle);
     c.cairo_stroke(cr);
-    ink(g, cr, 0.9);
-    dot(cr, x + @cos(angle) * radius * 0.6, y + @sin(angle) * radius * 0.6, 4);
+    knob(cr, x + @cos(angle) * radius, y + @sin(angle) * radius, 5);
 }
 
 fn turnDial(w: *extra.Dial, value: f64) void {
@@ -143,14 +169,12 @@ fn paintRange(w: *extra.RangeSlider, g: *c.Widget, cr: *c.Cairo, width: f64, hei
     const y = height / 2;
     const a = track_inset + length * fraction(w.first, w.min, w.max);
     const b = track_inset + length * fraction(w.second, w.min, w.max);
-    ink(g, cr, 0.2);
-    c.cairo_rectangle(cr, track_inset, y - 2, length, 4);
-    c.cairo_fill(cr);
+    ink(g, cr, 0.12);
+    capsule(cr, track_inset, y - 2, length, 4);
     accent(cr);
-    c.cairo_rectangle(cr, a, y - 2, b - a, 4);
-    c.cairo_fill(cr);
-    dot(cr, a, y, 8);
-    dot(cr, b, y, 8);
+    capsule(cr, a, y - 2, b - a, 4);
+    knob(cr, a, y, 8);
+    knob(cr, b, y, 8);
 }
 
 fn rangeValue(w: *extra.RangeSlider, x: f64) f64 {
@@ -199,16 +223,15 @@ pub fn scrollIndicator(w: *extra.ScrollIndicator) *c.Widget {
 }
 
 fn paintIndicator(w: *extra.ScrollIndicator, g: *c.Widget, cr: *c.Cairo, width: f64, height: f64) void {
-    ink(g, cr, 0.12);
-    c.cairo_paint(cr);
-    ink(g, cr, 0.6);
+    ink(g, cr, 0.08);
+    capsule(cr, 0, 0, width, height);
+    ink(g, cr, 0.45);
     const from = w.position * (1 - w.size);
     if (w.orientation == .vertical) {
-        c.cairo_rectangle(cr, 0, height * from, width, height * w.size);
+        capsule(cr, 0, height * from, width, height * w.size);
     } else {
-        c.cairo_rectangle(cr, width * from, 0, width * w.size, height);
+        capsule(cr, width * from, 0, width * w.size, height);
     }
-    c.cairo_fill(cr);
 }
 
 pub fn pageIndicator(w: *extra.PageIndicator) *c.Widget {
@@ -219,7 +242,7 @@ pub fn pageIndicator(w: *extra.PageIndicator) *c.Widget {
 
 fn paintDots(w: *extra.PageIndicator, g: *c.Widget, cr: *c.Cairo, _: f64, height: f64) void {
     for (0..w.count) |i| {
-        ink(g, cr, if (i == w.current) 0.9 else 0.3);
+        ink(g, cr, if (i == w.current) 0.85 else 0.2);
         dot(cr, @as(f64, @floatFromInt(i)) * 16 + 8, height / 2, 4);
     }
 }

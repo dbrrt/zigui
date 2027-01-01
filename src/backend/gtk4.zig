@@ -166,6 +166,11 @@ pub fn hideSplash(splash: *extra.SplashScreen) void {
     c.gtk_window_destroy(@ptrCast(handle));
 }
 
+/// Not shown: see "Native limits" in docs/qt-parity.md.
+pub fn showTray(_: *extra.SystemTrayIcon) void {}
+
+pub fn hideTray(_: *extra.SystemTrayIcon) void {}
+
 pub fn setClipboard(app: *App, text: []const u8) void {
     const display = c.gdk_display_get_default() orelse return;
     const copy = app.gpa.dupeZ(u8, text) catch return;

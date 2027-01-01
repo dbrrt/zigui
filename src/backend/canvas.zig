@@ -61,17 +61,17 @@ pub fn Canvas(comptime P: type) type {
 
         pub fn paint(p: *P, node: widget.Widget, g: P.Painter, rect: Rect) void {
             const env = p.env;
-            g.fill(rect, env.windowColor());
+            g.clear(rect);
             const accent = env.accentColor();
             const middle = @divTrunc(rect.bottom, 2);
             switch (node) {
                 .dial => |w| {
                     const x = @divTrunc(rect.right, 2);
-                    const radius = @min(x, middle) - env.px(5);
+                    const radius = @min(x, middle) - env.px(7);
                     const angle = dial_start + dial_sweep * fraction(w.value, w.min, w.max);
-                    arc(g, x, middle, radius, dial_start, dial_start + dial_sweep, g.ink(25));
+                    arc(g, x, middle, radius, dial_start, dial_start + dial_sweep, g.ink(12));
                     arc(g, x, middle, radius, dial_start, angle, accent);
-                    g.dot(x + along(radius, @cos(angle) * 0.6), middle + along(radius, @sin(angle) * 0.6), env.px(3), g.ink(90));
+                    g.knob(x + along(radius, @cos(angle)), middle + along(radius, @sin(angle)), env.px(5));
                 },
                 .range_slider => |w| {
                     const inset = env.px(10);
@@ -79,24 +79,26 @@ pub fn Canvas(comptime P: type) type {
                     const a = inset + along(length, fraction(w.first, w.min, w.max));
                     const b = inset + along(length, fraction(w.second, w.min, w.max));
                     const half = env.px(2);
-                    g.fill(.{ .left = inset, .right = inset + length, .top = middle - half, .bottom = middle + half }, g.ink(25));
-                    g.fill(.{ .left = a, .right = b, .top = middle - half, .bottom = middle + half }, accent);
-                    g.dot(a, middle, env.px(7), accent);
-                    g.dot(b, middle, env.px(7), accent);
+                    g.fillRound(.{ .left = inset, .right = inset + length, .top = middle - half, .bottom = middle + half }, half, g.ink(12));
+                    g.fillRound(.{ .left = a, .right = b, .top = middle - half, .bottom = middle + half }, half, accent);
+                    g.knob(a, middle, env.px(8));
+                    g.knob(b, middle, env.px(8));
                 },
                 .scroll_indicator => |w| {
-                    g.fill(rect, g.ink(12));
+                    const end = @divTrunc(@min(rect.right, rect.bottom), 2);
+                    g.fillRound(rect, end, g.ink(8));
                     const from = w.position * (1 - w.size);
-                    g.fill(if (w.orientation == .vertical)
+                    g.fillRound(if (w.orientation == .vertical)
                         .{ .top = along(rect.bottom, from), .bottom = along(rect.bottom, from + w.size), .right = rect.right }
                     else
-                        .{ .left = along(rect.right, from), .right = along(rect.right, from + w.size), .bottom = rect.bottom }, g.ink(60));
+                        .{ .left = along(rect.right, from), .right = along(rect.right, from + w.size), .bottom = rect.bottom }, end, g.ink(45));
                 },
                 .page_indicator => |w| for (0..w.count) |i| {
-                    g.dot(env.px(@as(i32, @intCast(i)) * 16 + 8), middle, env.px(4), g.ink(if (i == w.current) 90 else 30));
+                    g.dot(env.px(@as(i32, @intCast(i)) * 16 + 8), middle, env.px(4), g.ink(if (i == w.current) 85 else 20));
                 },
                 .lcd_number => |w| {
-                    g.frame(rect, g.ink(30));
+                    g.fillRound(rect, env.px(8), g.ink(4));
+                    g.frameRound(rect, env.px(8), g.ink(12));
                     var buf: [400]u8 = undefined;
                     const digits: usize = w.digits;
                     const text: []const u8 = if (w.overflow) blk: {
@@ -113,19 +115,19 @@ pub fn Canvas(comptime P: type) type {
                 },
                 .tumbler => |w| {
                     const row = @divTrunc(rect.bottom, 3);
+                    g.fillRound(.{ .top = row, .bottom = 2 * row, .right = rect.right }, env.px(7), g.ink(9));
                     for (0..3) |i| {
                         const at = w.current + i;
                         if (at < 1 or at - 1 >= w.items.len) continue;
                         const top = row * @as(i32, @intCast(i));
                         const cell: Rect = .{ .top = top, .bottom = top + row, .right = rect.right };
-                        g.text(if (i == 1) .bold else .normal, g.ink(if (i == 1) 100 else 50), w.items[at - 1], cell, .center);
+                        g.text(if (i == 1) .bold else .normal, g.ink(if (i == 1) 100 else 40), w.items[at - 1], cell, .center);
                     }
-                    g.frame(.{ .top = row, .bottom = 2 * row, .right = rect.right }, g.ink(20));
                 },
                 .delay_button => |w| {
                     const label_color = g.buttonFace(rect, p.active, w.enabled);
-                    const inset = env.px(6);
-                    g.fill(.{ .left = inset, .right = inset + along(rect.right - 2 * inset, w.progress), .top = rect.bottom - env.px(7), .bottom = rect.bottom - env.px(4) }, accent);
+                    const inset = env.px(10);
+                    g.fillRound(.{ .left = inset, .right = inset + along(rect.right - 2 * inset, w.progress), .top = rect.bottom - env.px(7), .bottom = rect.bottom - env.px(4) }, env.px(1), accent);
                     g.text(.normal, label_color, w.label, rect, .center);
                 },
                 .month_grid => |w| {
@@ -152,8 +154,8 @@ pub fn Canvas(comptime P: type) type {
                     const x = env.px(@max(0, r.origin.x));
                     const y = env.px(@max(0, r.origin.y));
                     const band: Rect = .{ .left = x, .top = y, .right = x + env.px(@intCast(r.size.width)), .bottom = y + env.px(@intCast(r.size.height)) };
-                    g.fill(band, blend(accent, env.windowColor(), 25));
-                    g.frame(band, accent);
+                    g.fillRound(band, env.px(4), blend(accent, env.windowColor(), 18));
+                    g.frameRound(band, env.px(4), blend(accent, env.windowColor(), 70));
                 },
                 .graphics_view => |w| scene(g, w),
                 else => {},

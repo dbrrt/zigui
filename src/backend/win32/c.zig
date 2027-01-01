@@ -253,6 +253,7 @@ pub extern "gdi32" fn Rectangle(Hdc, i32, i32, i32, i32) callconv(.winapi) Bool;
 pub extern "gdi32" fn Ellipse(Hdc, i32, i32, i32, i32) callconv(.winapi) Bool;
 pub extern "gdi32" fn MoveToEx(Hdc, i32, i32, ?*Point) callconv(.winapi) Bool;
 pub extern "gdi32" fn LineTo(Hdc, i32, i32) callconv(.winapi) Bool;
+pub extern "gdi32" fn RoundRect(Hdc, i32, i32, i32, i32, i32, i32) callconv(.winapi) Bool;
 pub extern "gdi32" fn Polyline(Hdc, [*]const Point, i32) callconv(.winapi) Bool;
 pub extern "gdi32" fn CreateCompatibleDC(?Hdc) callconv(.winapi) ?Hdc;
 pub extern "gdi32" fn CreateCompatibleBitmap(Hdc, i32, i32) callconv(.winapi) ?Gdi;

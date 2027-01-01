@@ -9,6 +9,7 @@ const input = @import("input.zig");
 const widgets = @import("widgets.zig");
 const canvas = @import("../canvas.zig");
 const Window = @import("../../window.zig").Window;
+const widget = @import("../../widget.zig");
 const extra = @import("../../extra.zig");
 const Obj = o.Obj;
 const Id = o.Id;
@@ -19,6 +20,7 @@ const Env = widgets.Env;
 const shared = canvas.Canvas(Peer);
 
 pub const window_class = "ZigUIWindow";
+pub const tray_class = "ZigUITray";
 
 /// What a native window shows: a `Window` or a `Dialog`.
 pub const Root = struct {
@@ -70,6 +72,9 @@ pub fn define() void {
         .{ "draggingEntered:", &Label.draggingEntered, "Q@:@" },
         .{ "performDragOperation:", &Label.performDragOperation, "c@:@" },
     });
+    o.subclass("NSTextFieldCell", widgets.label_cell_class, &.{
+        .{ "drawInteriorWithFrame:inView:", &LabelCell.drawInterior, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}@" },
+    });
     o.subclass("NSWindow", window_class, &.{
         .{ "sendEvent:", &Win.sendEvent, "v@:@" },
         .{ "performKeyEquivalent:", &Win.performKeyEquivalent, "c@:@" },
@@ -115,6 +120,17 @@ pub fn define() void {
         .{ "outlineViewItemDidCollapse:", &Target.itemCollapsed, "v@:@" },
     });
 }
+
+/// Apart from `define`, because a tray icon may come before the `App`.
+pub fn defineTray() void {
+    o.subclass("NSObject", tray_class, &.{.{ "activate:", &Tray.activate, "v@:@" }});
+}
+
+const Tray = struct {
+    fn activate(self: Obj, _: Sel, _: Id) callconv(.c) void {
+        if (o.getContext(extra.SystemTrayIcon, self, tray_class)) |tray| tray.activate();
+    }
+};
 
 const View = struct {
     fn peer(self: Obj) ?*Peer {
@@ -214,6 +230,24 @@ const Label = struct {
         const text = send(Id, send(Id, info, "draggingPasteboard", .{}), "stringForType:", .{widgets.NSPasteboardTypeString}) orelse return 0;
         p.node.?.label.drop(o.slice(text));
         return 1;
+    }
+};
+
+/// AppKit draws text at the top of its cell, whatever the height.
+const LabelCell = struct {
+    fn drawInterior(self: Obj, _: Sel, frame: o.Rect, view: Obj) callconv(.c) void {
+        var area = frame;
+        if (o.getContext(widget.Label, self, widgets.label_cell_class)) |label| {
+            const spare = @max(0, frame.h - send(o.Size, self, "cellSizeForBounds:", .{frame}).h);
+            const above = switch (label.v_align) {
+                .start => 0,
+                .center => @floor(spare / 2),
+                .end => spare,
+            };
+            area.y += above;
+            area.h -= above;
+        }
+        o.super(void, self, "NSTextFieldCell", "drawInteriorWithFrame:inView:", .{ area, view });
     }
 };
 

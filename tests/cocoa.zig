@@ -238,6 +238,7 @@ const cases = [_]Case{
     .{ .name = "blocking dialogs", .run = blockingDialogs },
     .{ .name = "text views", .run = textViews },
     .{ .name = "platform", .run = platform },
+    .{ .name = "label alignment", .run = labelAlignment },
     .{ .name = "icons and drops", .run = iconsAndDrops },
     .{ .name = "windows", .run = windows },
     .{ .name = "keys", .run = keys },
@@ -1067,6 +1068,52 @@ fn platform(f: Fixture) !void {
     try expect(splash.native != null);
     splash.finish();
     try expectEqual(null, splash.native);
+
+    var tray: zigui.SystemTrayIcon = .{ .icon_path = icon_file, .tooltip = "zigui", .on_activate = hit };
+    tray.show();
+    const face = send(Id, tray.native, "button", .{}).?;
+    try expect(send(Id, face, "image", .{}) != null);
+    _ = fired();
+    click(face);
+    try expectEqual(1, fired());
+    tray.hide();
+    try expectEqual(null, tray.native);
+}
+
+/// The first and last row with ink in a picture of the view.
+fn inkRows(view: Obj) struct { i64, i64 } {
+    const area = send(o.Rect, view, "bounds", .{});
+    const picture = send(Id, view, "bitmapImageRepForCachingDisplayInRect:", .{area}).?;
+    send(void, view, "cacheDisplayInRect:toBitmapImageRep:", .{ area, picture });
+    const scale = @divTrunc(send(i64, picture, "pixelsHigh", .{}), @as(i64, @intFromFloat(area.h)));
+    var first: i64 = -1;
+    var last: i64 = -1;
+    var y: i64 = 0;
+    while (y < send(i64, picture, "pixelsHigh", .{})) : (y += 1) {
+        var x: i64 = 0;
+        while (x < send(i64, picture, "pixelsWide", .{})) : (x += 1) {
+            const color = send(Id, picture, "colorAtX:y:", .{ x, y });
+            if (send(f64, color, "alphaComponent", .{}) < 0.5) continue;
+            if (first < 0) first = y;
+            last = y;
+        }
+    }
+    return .{ @divTrunc(first, scale), @divTrunc(last, scale) };
+}
+
+fn labelAlignment(f: Fixture) !void {
+    const w = f.win;
+    const top = try w.label(.{ .text = "HHH", .v_align = .start });
+    const middle = try w.label(.{ .text = "HHH" });
+    const bottom = try w.label(.{ .text = "HHH", .v_align = .end });
+    f.show(.{ .box = try w.box(.{ .children = &.{ .{ .label = top }, .{ .label = middle }, .{ .label = bottom } } }) });
+    for ([_]*zigui.Label{ top, middle, bottom }) |label| send(void, peer(label), "setFrame:", .{o.Rect{ .w = 60, .h = 90 }});
+    const a = inkRows(peer(top));
+    const b = inkRows(peer(middle));
+    const c = inkRows(peer(bottom));
+    try expect(a[0] >= 0 and a[1] < 30);
+    try expect(b[0] > 30 and b[1] < 60);
+    try expect(c[0] > 60 and c[1] < 90);
 }
 
 /// Stands in for the object AppKit describes a drop with.
@@ -1089,8 +1136,9 @@ fn iconsAndDrops(f: Fixture) !void {
     const model = try w.stringListModel(&.{ "with", "without" });
     try model.setIcons(&.{icon_file});
     const list = try w.list(.{ .model = model });
+    const checks = try w.list(.{ .model = model, .check_rows = true });
     const target = try w.label(.{ .text = "drop here", .on_drop = onDrop });
-    f.show(.{ .box = try w.box(.{ .children = &.{ .{ .button = save }, .{ .list = list }, .{ .label = target } } }) });
+    f.show(.{ .box = try w.box(.{ .children = &.{ .{ .button = save }, .{ .list = list }, .{ .list = checks }, .{ .label = target } } }) });
     try expect(send(Id, peer(save), "image", .{}) != null);
     const table = tableIn(peer(list), 0);
     const cell = send(Id, columnOf(table, 0), "dataCell", .{});
@@ -1098,6 +1146,14 @@ fn iconsAndDrops(f: Fixture) !void {
     for ([_]bool{ true, false }, 0..) |has, row| {
         send(void, delegate, "tableView:willDisplayCell:forTableColumn:row:", .{ table, cell, columnOf(table, 0), @as(i64, @intCast(row)) });
         try expectEqual(has, send(Id, cell, "image", .{}) != null);
+    }
+    const check_table = tableIn(peer(checks), 0);
+    const check_cell = send(Id, columnOf(check_table, 0), "dataCell", .{});
+    for ([_]bool{ true, false }, 0..) |has, row| {
+        send(void, delegate, "tableView:willDisplayCell:forTableColumn:row:", .{ check_table, check_cell, columnOf(check_table, 0), @as(i64, @intCast(row)) });
+        const title = send(Id, check_cell, "attributedTitle", .{});
+        try expectEqual(has, send(Id, title, "attribute:atIndex:effectiveRange:", .{ o.string("NSAttachment"), @as(u64, 0), null }) != null);
+        try expect(std.mem.endsWith(u8, o.slice(send(Id, title, "string", .{})), model.rowText(row)));
     }
 
     try f.app.setClipboard("hello");

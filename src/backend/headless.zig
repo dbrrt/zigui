@@ -126,6 +126,12 @@ pub fn showSplash(splash: *extra.SplashScreen) void {
 pub fn hideSplash(splash: *extra.SplashScreen) void {
     _ = splash;
 }
+pub fn showTray(tray: *extra.SystemTrayIcon) void {
+    _ = tray;
+}
+pub fn hideTray(tray: *extra.SystemTrayIcon) void {
+    _ = tray;
+}
 pub fn setClipboard(app: *App, text: []const u8) void {
     _ = app;
     _ = text;

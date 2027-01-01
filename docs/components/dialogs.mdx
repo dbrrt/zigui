@@ -92,8 +92,8 @@ if (app.messageBox(.question, "Discard unsaved changes?") == .yes) {
 
 <Badge>Qt: QSystemTrayIcon</Badge>
 
-Represents a status-bar / notification-area icon with an optional tooltip and activation callback (`show()`, `activate()`).
+Represents a status-bar / notification-area icon with an optional tooltip and activation callback (`show()`, `hide()`, `activate()`). Keep the value in place until `hide()`: the backend holds a pointer to it.
 
 <Note>
-  `SystemTrayIcon` is tracked in state and exercised by headless tests; native tray display is currently a no-op across GTK4, Win32, and Cocoa (see [Native limits](/qt-parity#native-limits)).
+  Cocoa shows the icon in the menu bar. GTK4 and Win32 track the state but show nothing (see [Native limits](/qt-parity#native-limits)).
 </Note>

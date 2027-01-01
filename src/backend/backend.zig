@@ -40,6 +40,8 @@
 //!   pub fn setWindowContent(win: *Window, previous: ?Widget) void
 //!   pub fn showSplash(splash: *extra.SplashScreen) void
 //!   pub fn hideSplash(splash: *extra.SplashScreen) void
+//!   pub fn showTray(tray: *extra.SystemTrayIcon) void
+//!   pub fn hideTray(tray: *extra.SystemTrayIcon) void
 //!   pub fn setClipboard(app: *App, text: []const u8) void
 //!   pub fn getClipboard(app: *App) ?[]const u8
 //!   pub fn setPalette(app: *App, palette: model.Palette) void

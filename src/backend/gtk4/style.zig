@@ -8,21 +8,25 @@ const model = @import("../../model.zig");
 pub const priority: c_uint = 600;
 
 const sheet =
-    \\.zigui-lcd { font-family: monospace; font-size: 24px; font-weight: bold; padding: 4px 8px;
-    \\  border: 1px solid alpha(currentColor, 0.3); border-radius: 4px; }
+    \\.zigui-lcd { font-family: monospace; font-size: 24px; font-weight: bold; padding: 4px 10px;
+    \\  background-color: alpha(currentColor, 0.04);
+    \\  border: 1px solid alpha(currentColor, 0.12); border-radius: 8px; }
     \\.zigui-selected { background-color: alpha(@theme_selected_bg_color, 0.35); }
-    \\.zigui-cell { padding: 2px 6px; border-right: 1px solid alpha(currentColor, 0.15);
-    \\  border-bottom: 1px solid alpha(currentColor, 0.15); }
+    \\.zigui-cell { padding: 2px 6px; border-right: 1px solid alpha(currentColor, 0.08);
+    \\  border-bottom: 1px solid alpha(currentColor, 0.08); }
     \\.zigui-header { font-weight: bold; }
     \\.zigui-dim { opacity: 0.6; }
     \\.zigui-current { font-weight: bold; }
-    \\.zigui-title { font-size: 1.3em; font-weight: bold; }
-    \\.zigui-status { padding: 2px 6px; border-top: 1px solid alpha(currentColor, 0.2); }
-    \\.zigui-focus-frame { outline: 2px solid @theme_selected_bg_color; outline-offset: 2px; }
-    \\.zigui-band { background-color: alpha(@theme_selected_bg_color, 0.25);
-    \\  border: 1px solid @theme_selected_bg_color; }
-    \\.zigui-sub { background-color: @theme_bg_color; }
-    \\.zigui-sub-title { padding: 4px 8px; background-color: alpha(currentColor, 0.08); }
+    \\.zigui-title { font-size: 1.7em; font-weight: bold; }
+    \\.zigui-status { padding: 4px 8px; font-size: 0.85em; border-top: 1px solid alpha(currentColor, 0.1); }
+    \\.zigui-focus-frame { outline: 3px solid alpha(@theme_selected_bg_color, 0.65);
+    \\  outline-offset: 1px; }
+    \\.zigui-band { background-color: alpha(@theme_selected_bg_color, 0.18);
+    \\  border: 1px solid alpha(@theme_selected_bg_color, 0.7); border-radius: 4px; }
+    \\.zigui-sub { background-color: @theme_bg_color; border-radius: 10px; }
+    \\.zigui-sub-title { padding: 6px 10px; font-weight: bold; background-color: alpha(currentColor, 0.05);
+    \\  border-radius: 10px 10px 0 0; }
+    \\frame { border: 1px solid alpha(currentColor, 0.1); border-radius: 10px; }
     \\.zigui-arrow { padding: 0; min-width: 24px; min-height: 24px; }
     \\.zigui-day { padding: 2px 4px; }
 ;

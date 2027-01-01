@@ -1,6 +1,6 @@
 # zigui waves
 
-This file is the plan for 150 waves. Waves `001` through `150` landed. The tree ships the Qt Widgets and Qt Quick Controls listed in the coverage table, with headless tests and peers on GTK4, Win32, and Cocoa. Win32 is tested in Wine and Cocoa against GNUstep, not yet on Windows or macOS. [`docs/qt-parity.md`](docs/qt-parity.md#native-limits) lists what a native backend leaves out.
+This file began as the plan for 150 waves. Waves `001` through `156` landed. The tree ships the Qt Widgets and Qt Quick Controls listed in the coverage table, with headless tests and peers on GTK4, Win32, and Cocoa. Win32 is tested in Wine and Cocoa against GNUstep, not yet on Windows or macOS. [`docs/qt-parity.md`](docs/qt-parity.md#native-limits) lists what a native backend leaves out.
 
 Do not restore `specs/`, `.specify/`, or a Spec Kit tree. Tests stay in Zig sources. A wave lands with `zig build test`. Each new widget follows the state and event convention in `README.md` and `src/widget.zig`. Headless is the test backend. GTK4, Cocoa, and Win32 realize the same tree.
 
@@ -16,7 +16,7 @@ Parity means a caller can build the same screen with a zigui widget, layout, dia
 - Enable/disable, validation styling, tooltips, focus, tab order, window close, key events, and pointer events.
 - Headless realization, simulation helpers (`click`, `typeText`, `toggle`, `select`, `slide`, `pick`), and GTK4 peers for that set, with native tests in `tests/`.
 - Win32 and Cocoa peers for the same set.
-- Waves `001` through `150` are done.
+- Waves `001` through `156` are done.
 - [`docs/qt-parity.md`](docs/qt-parity.md) maps every coverage row to a zigui type.
 
 ## Rules for every wave
@@ -186,6 +186,9 @@ Parity means a caller can build the same screen with a zigui widget, layout, dia
 | native component screenshots | 151 |
 | OpenMint component documentation | 152 |
 | GitHub Pages docs deployment | 153 |
+| label vertical alignment on Cocoa | 154 |
+| icons on check rows on Cocoa | 155 |
+| tray icon on Cocoa | 156 |
 
 `QApplication`, `QWidget`, `QPushButton`, `QCheckBox`, `QComboBox`, `QSlider`, `QLineEdit`, `QLabel`, `QHBoxLayout`, `QVBoxLayout`, `QBoxLayout`, `QFormLayout`, `Button`, `CheckBox`, `ComboBox`, `Slider`, `TextField`, `Label`, and `AbstractButton` are already in the tree.
 
@@ -1757,6 +1760,40 @@ Automated PR documentation checks and GitHub Pages publishing via `dbrrt/openmin
 - Gate: workflows pass validation and build the site with the configured `base-path`.
 - Done when: both workflows are in `.github/workflows/`.
 
+## Native limits
+
+These waves close rows of the native limits table in `docs/qt-parity.md`.
+
+### 154 — Label vertical alignment on Cocoa
+
+AppKit draws text at the top of its cell. `Label.v_align` places it.
+
+- In: `.start`, `.center`, and `.end` for text labels taller than their text.
+- Out: Win32, and labels that show an image.
+- Depends: 030, 132.
+- Gate: a tall label draws its text in the top, middle, or bottom third.
+- Done when: `test-cocoa` reads the drawn pixels back.
+
+### 155 — Icons on check rows on Cocoa
+
+`StringListModel` icons next to the check box, radio button, or switch of a row.
+
+- In: the icon between the mark and the text.
+- Out: icons larger than 16 points.
+- Depends: 059, 068, 132.
+- Gate: a row with an icon shows it, and a row without one keeps its plain text.
+- Done when: `test-cocoa` covers both rows.
+
+### 156 — Tray icon on Cocoa
+
+`SystemTrayIcon` as an item in the menu bar.
+
+- In: icon, tooltip, click, and `hide`. Without a picture the item shows the tooltip text.
+- Out: a menu on the icon. GTK4 has no tray, and Win32 still shows nothing.
+- Depends: 113, 132.
+- Gate: a click on the item fires `on_activate` once. `hide` removes the item.
+- Done when: headless tests cover `hide` and `test-cocoa` covers the click.
+
 ---
 
 ## Deferred
@@ -1770,6 +1807,6 @@ Automated PR documentation checks and GitHub Pages publishing via `dbrrt/openmin
 
 ## Order
 
-`001` through `153` landed.
+`001` through `156` landed.
 
 A wave that misses its gate does not start the waves that depend on it.

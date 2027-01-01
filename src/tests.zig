@@ -1450,8 +1450,11 @@ test "waves 108-150 text, platform, graphics, and closeout" {
         .ctx = &tray_hits,
     };
     tray.show();
+    try std.testing.expect(tray.visible);
     tray.activate();
     try std.testing.expectEqual(1, tray_hits);
+    tray.hide();
+    try std.testing.expect(!tray.visible);
 
     const band = try win.rubberBand(.{});
     band.setGeometry(.{ .origin = .{ .x = 1, .y = 2 }, .size = .{ .width = 3, .height = 4 } });

@@ -2460,9 +2460,18 @@ pub const SystemTrayIcon = struct {
     on_activate: ?event.ClickHandler = null,
     ctx: ?*anyopaque = null,
     visible: bool = false,
+    native: ?*anyopaque = null,
 
+    /// The backend keeps a pointer to `self` until `hide`.
     pub fn show(self: *SystemTrayIcon) void {
         self.visible = true;
+        backend.Impl.showTray(self);
+    }
+
+    pub fn hide(self: *SystemTrayIcon) void {
+        if (!self.visible) return;
+        self.visible = false;
+        backend.Impl.hideTray(self);
     }
 
     pub fn activate(self: *SystemTrayIcon) void {

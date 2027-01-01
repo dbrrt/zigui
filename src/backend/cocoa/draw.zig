@@ -13,6 +13,9 @@ const Env = widgets.Env;
 extern fn NSRectFill(o.Rect) void;
 extern fn NSFrameRect(o.Rect) void;
 
+/// Corners of cards and item views.
+pub const card_radius = 10;
+
 fn float(value: i32) f64 {
     return @floatFromInt(value);
 }
@@ -29,6 +32,9 @@ pub const Painter = struct {
         send(void, widgets.nsColor(color), "set", .{});
     }
 
+    /// The views are see-through, so a card shows behind its content.
+    pub fn clear(_: Painter, _: Rect) void {}
+
     pub fn fill(_: Painter, rect: Rect, color: u32) void {
         use(color);
         NSRectFill(ns(rect));
@@ -37,6 +43,38 @@ pub const Painter = struct {
     pub fn frame(_: Painter, rect: Rect, color: u32) void {
         use(color);
         NSFrameRect(ns(rect));
+    }
+
+    pub fn fillRound(_: Painter, rect: Rect, radius: i32, color: u32) void {
+        if (rect.width() <= 0 or rect.height() <= 0) return;
+        use(color);
+        send(void, rounded(ns(rect), float(radius)), "fill", .{});
+    }
+
+    pub fn frameRound(_: Painter, rect: Rect, radius: i32, color: u32) void {
+        if (rect.width() <= 1 or rect.height() <= 1) return;
+        use(color);
+        // Half a point in, where a line of one point is sharp.
+        const r = ns(rect);
+        send(void, rounded(.{ .x = r.x + 0.5, .y = r.y + 0.5, .w = r.w - 1, .h = r.h - 1 }, float(radius) - 0.5), "stroke", .{});
+    }
+
+    /// The white handle of a slider, with its shadow.
+    pub fn knob(g: Painter, x: i32, y: i32, radius: i32) void {
+        const context = o.class("NSGraphicsContext");
+        send(void, context, "saveGraphicsState", .{});
+        const shadow = o.make("NSShadow");
+        send(void, shadow, "setShadowOffset:", .{o.Size{ .w = 0, .h = -1 }});
+        send(void, shadow, "setShadowBlurRadius:", .{2.5});
+        send(void, shadow, "setShadowColor:", .{send(o.Id, widgets.nsColor(0), "colorWithAlphaComponent:", .{0.35})});
+        send(void, shadow, "set", .{});
+        g.dot(x, y, radius, 0xFFFFFF);
+        send(void, context, "restoreGraphicsState", .{});
+    }
+
+    fn rounded(rect: o.Rect, radius: f64) o.Id {
+        const r = @max(0, @min(radius, @min(rect.w, rect.h) / 2));
+        return send(o.Id, o.class("NSBezierPath"), "bezierPathWithRoundedRect:xRadius:yRadius:", .{ rect, r, r });
     }
 
     pub fn dot(_: Painter, x: i32, y: i32, radius: i32, color: u32) void {
@@ -59,6 +97,9 @@ pub const Painter = struct {
         use(color);
         const path = send(o.Id, o.class("NSBezierPath"), "bezierPath", .{});
         send(void, path, "setLineWidth:", .{float(width)});
+        const round_end = 1;
+        send(void, path, "setLineCapStyle:", .{@as(u64, round_end)});
+        send(void, path, "setLineJoinStyle:", .{@as(u64, round_end)});
         for (points, 0..) |point, i| {
             send(void, path, if (i == 0) "moveToPoint:" else "lineToPoint:", .{o.Point{ .x = float(point.x), .y = float(point.y) }});
         }
@@ -85,13 +126,8 @@ pub const Painter = struct {
 
     /// Paints a push button and returns the color for its label.
     pub fn buttonFace(g: Painter, rect: Rect, pressed: bool, enabled: bool) u32 {
-        const inner: Rect = .{ .left = rect.left + 1, .top = rect.top + 1, .right = rect.right - 1, .bottom = rect.bottom - 1 };
-        const path = send(o.Id, o.class("NSBezierPath"), "bezierPathWithRoundedRect:xRadius:yRadius:", .{ ns(inner), 5.0, 5.0 });
-        use(g.ink(if (pressed) 22 else 8));
-        send(void, path, "fill", .{});
-        use(g.ink(30));
-        send(void, path, "stroke", .{});
-        return g.ink(if (enabled) 100 else 45);
+        g.fillRound(rect, 8, g.ink(if (pressed) 18 else 9));
+        return g.ink(if (enabled) 100 else 35);
     }
 
     pub fn picture(_: Painter, path: []const u8, at: layouts.Point, scale: f64) void {
@@ -114,11 +150,13 @@ pub fn panel(p: *Peer) void {
     const env = p.env;
     const g: Painter = .{ .env = env };
     const size = p.extent();
-    if (p.border) g.frame(.{ .top = @divTrunc(p.top, 2), .right = size.cx, .bottom = size.cy }, g.ink(25));
+    if (p.border) {
+        const card: Rect = .{ .top = p.top, .right = size.cx, .bottom = size.cy };
+        g.fillRound(card, card_radius, g.ink(4));
+        g.frameRound(card, card_radius, g.ink(10));
+    }
     if (p.caption.len > 0) {
-        const wide = widgets.measureText(env.font, p.caption).cx;
-        g.fill(.{ .left = 8, .right = 12 + wide, .bottom = p.top }, env.windowColor());
-        g.text(.normal, env.textColor(), p.caption, .{ .left = 10, .right = 12 + wide, .bottom = p.top }, .left);
+        g.text(.bold, g.ink(85), p.caption, .{ .left = 8, .right = size.cx, .bottom = p.top }, .left);
     }
     if (p.layout == .split and p.kids.items.len > 0) {
         const first = send(o.Rect, p.kids.items[0].handle, "frame", .{});
@@ -128,14 +166,17 @@ pub fn panel(p: *Peer) void {
         g.fill(if (widgets.splitSideways(p))
             .{ .left = right, .right = right + 1, .bottom = size.cy }
         else
-            .{ .top = bottom, .bottom = bottom + 1, .right = size.cx }, g.ink(30));
+            .{ .top = bottom, .bottom = bottom + 1, .right = size.cx }, g.ink(14));
     }
     // A `FocusFrame` outlines another widget, which clips what is drawn
     // around it. So the container it sits in paints the outline.
     for (p.kids.items) |kid| {
         if (env.framed != kid.handle) continue;
         const at = send(o.Rect, kid.handle, "frame", .{});
-        Painter.use(env.accentColor());
-        for ([_]f64{ 1, 2 }) |by| NSFrameRect(.{ .x = at.x - by, .y = at.y - by, .w = at.w + 2 * by, .h = at.h + 2 * by });
+        Painter.use(canvas.blend(env.accentColor(), env.windowColor(), 65));
+        const by = 2;
+        const ring = Painter.rounded(.{ .x = at.x - by, .y = at.y - by, .w = at.w + 2 * by, .h = at.h + 2 * by }, 8);
+        send(void, ring, "setLineWidth:", .{3.0});
+        send(void, ring, "stroke", .{});
     }
 }

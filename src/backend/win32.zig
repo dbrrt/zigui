@@ -284,6 +284,11 @@ pub fn hideSplash(splash: *extra.SplashScreen) void {
     splash.native = null;
 }
 
+/// Not shown: see "Native limits" in docs/qt-parity.md.
+pub fn showTray(_: *extra.SystemTrayIcon) void {}
+
+pub fn hideTray(_: *extra.SystemTrayIcon) void {}
+
 pub fn setPalette(app: *App, palette: model.Palette) void {
     const env = app.backend_ctx.ready(app) catch return;
     env.palette = palette;

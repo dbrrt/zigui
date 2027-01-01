@@ -27,6 +27,7 @@ pub const view_class = "ZigUIView";
 pub const target_class = "ZigUITarget";
 /// Takes text dropped on it, once it has a context.
 pub const label_class = "ZigUILabel";
+pub const label_cell_class = "ZigUILabelCell";
 pub extern const NSPasteboardTypeString: Id;
 
 /// What the peers of one `App` share.
@@ -458,8 +459,27 @@ fn buttonView(env: *Env, title: []const u8, button_type: u64, bezel: u64) Obj {
     send(void, view, "setTitle:", .{plain(env, title)});
     send(void, view, "setButtonType:", .{button_type});
     if (button_type == button_push) send(void, view, "setBezelStyle:", .{bezel});
+    // Buttons this tall are new in macOS 11, which has symbols too.
+    const large = 3;
+    if (bezel == bezel_rounded and button_type == button_push and hasSymbols()) send(void, view, "setControlSize:", .{@as(u64, large)});
     send(void, view, "setFont:", .{env.font});
     return view;
+}
+
+fn hasSymbols() bool {
+    return o.responds(o.class("NSImage"), "imageWithSystemSymbolName:accessibilityDescription:");
+}
+
+/// A system symbol right ahead of the title, both at the left edge. Older
+/// systems go without the symbol.
+fn addSymbol(view: Obj, name: []const u8) void {
+    send(void, view, "setAlignment:", .{@as(u64, 0)});
+    if (!hasSymbols()) return;
+    const image = send(Id, o.class("NSImage"), "imageWithSystemSymbolName:accessibilityDescription:", .{ o.string(name), null }) orelse return;
+    const image_left = 2;
+    send(void, view, "setImage:", .{image});
+    send(void, view, "setImagePosition:", .{@as(u64, image_left)});
+    send(void, view, "setImageHugsTitle:", .{true});
 }
 
 /// The picture in a file, at the size of an icon.
@@ -483,6 +503,8 @@ fn addIcon(view: Obj, path: []const u8, title: []const u8) void {
 const bezel_rounded = 1;
 const bezel_square = 2;
 const bezel_circle = 7;
+const bezel_tool = 11;
+const bezel_recessed = 13;
 
 fn button(env: *Env, parent: Obj, node: Widget, title: []const u8, bezel: u64) *Peer {
     return control(env, parent, node, buttonView(env, title, button_push, bezel));
@@ -511,6 +533,11 @@ fn stateOf(view: Obj) bool {
 
 fn labelView(env: *Env, text: []const u8) Obj {
     const view = o.make(label_class);
+    const wraps = send(bool, send(Id, view, "cell", .{}), "wraps", .{});
+    const cell = send(Id, send(Id, o.class(label_cell_class), "alloc", .{}), "initTextCell:", .{o.string("")}).?;
+    defer o.release(cell);
+    send(void, cell, "setWraps:", .{wraps});
+    send(void, view, "setCell:", .{cell});
     for ([_][*:0]const u8{ "setBezeled:", "setBordered:", "setDrawsBackground:", "setEditable:", "setSelectable:" }) |setter| {
         send(void, view, setter, .{false});
     }
@@ -538,11 +565,34 @@ fn cue(view: Obj, placeholder: []const u8) void {
     }
 }
 
+/// Gives a scroll view round corners and a hairline around it.
+fn roundOff(view: Obj) void {
+    const line_border = 1;
+    send(void, view, "setBorderType:", .{@as(u64, line_border)});
+    if (!o.responds(o.class("NSColor"), "colorWithSRGBRed:green:blue:alpha:")) return;
+    send(void, view, "setWantsLayer:", .{true});
+    const layer = send(Id, view, "layer", .{}) orelse return;
+    send(void, view, "setBorderType:", .{@as(u64, 0)});
+    send(void, layer, "setCornerRadius:", .{@as(f64, draw.card_radius)});
+    send(void, layer, "setMasksToBounds:", .{true});
+    send(void, layer, "setBorderWidth:", .{1.0});
+    // A layer does not follow the appearance, and this gray suits both.
+    const line = send(Id, nsColor(0x808080), "colorWithAlphaComponent:", .{0.3});
+    send(void, layer, "setBorderColor:", .{send(?*anyopaque, line, "CGColor", .{})});
+}
+
+const table_full_width = 1;
+const table_inset = 2;
+
+/// New in macOS 11.
+fn setTableStyle(table: Obj, style: i64) void {
+    if (o.responds(table, "setStyle:")) send(void, table, "setStyle:", .{style});
+}
+
 /// A scroll view around `inside`, which becomes the peer's inner control.
 fn scrolling(env: *Env, parent: Obj, node: Widget, inside: Obj, width: i32, height: i32) *Peer {
     const p = control(env, parent, node, o.make("NSScrollView"));
-    const line_border = 1;
-    send(void, p.view, "setBorderType:", .{@as(u64, line_border)});
+    roundOff(p.view);
     send(void, p.view, "setHasVerticalScroller:", .{true});
     if (o.responds(p.view, "setAutohidesScrollers:")) send(void, p.view, "setAutohidesScrollers:", .{true});
     send(void, p.view, "setDocumentView:", .{inside});
@@ -564,6 +614,7 @@ fn textView(env: *Env, parent: Obj, node: Widget, width: i32, height: i32) *Peer
     send(void, made, "setAutoresizingMask:", .{@as(u64, follow_width)});
     send(void, made, "setFont:", .{env.font});
     send(void, made, "setDelegate:", .{env.target});
+    send(void, made, "setTextContainerInset:", .{o.Size{ .w = 4, .h = 7 }});
     return scrolling(env, parent, node, made, width, height);
 }
 
@@ -589,6 +640,7 @@ fn addColumn(table: Obj, index: usize, title: []const u8, width: f64) Obj {
 fn plainTable(env: *Env, width: f64) Obj {
     const table = tableView(env, "NSTableView");
     send(void, table, "setHeaderView:", .{null});
+    setTableStyle(table, table_inset);
     const column = addColumn(table, 0, "", width);
     send(void, column, "setEditable:", .{false});
     return table;
@@ -653,6 +705,7 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
                 return p;
             };
             const p = control(env, parent, node, labelView(env, w.text));
+            o.setContext(send(Id, p.view, "cell", .{}).?, label_cell_class, w);
             if (w.on_drop != null) {
                 o.setContext(p.view, label_class, env);
                 const types = send(Id, o.class("NSArray"), "arrayWithObject:", .{NSPasteboardTypeString});
@@ -674,7 +727,7 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
             return p;
         },
         .tool_button => |w| {
-            const p = button(env, parent, node, w.label, bezel_rounded);
+            const p = button(env, parent, node, w.label, bezel_tool);
             addIcon(p.view, w.icon_path, w.label);
             return p;
         },
@@ -691,9 +744,11 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
             var buf: [512]u8 = undefined;
             const both = std.fmt.bufPrint(&buf, "{s}\n{s}", .{ w.title, w.description }) catch w.title;
             const p = button(env, parent, node, if (w.description.len > 0) both else w.title, bezel_square);
-            const a = measureText(env.font, w.title);
+            send(void, p.view, "setAttributedTitle:", .{linkTitle(env, w.title, w.description)});
+            addSymbol(p.view, "arrow.right.circle.fill");
+            const a = measureText(env.bold, w.title);
             const b = if (w.description.len > 0) measureText(env.font, w.description) else layouts.Size{};
-            p.natural = .{ .cx = @max(a.cx, b.cx) + 24, .cy = a.cy + b.cy + 14 };
+            p.natural = .{ .cx = @max(a.cx, b.cx) + 52, .cy = a.cy + b.cy + 20 };
             return p;
         },
         .checkbox => |w| return checkbox(env, parent, node, w.label, w.checked),
@@ -920,11 +975,11 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
             if (w.orientation == .horizontal) w.v_policy = .fixed else w.h_policy = .fixed;
             return panel(env, parent, node);
         },
-        .frame => |w| return single(env, parent, node, w.child, 8, true),
+        .frame => |w| return single(env, parent, node, w.child, 12, true),
         .pane => |w| return single(env, parent, node, w.child, w.padding, false),
         .group_box => |w| {
-            const p = single(env, parent, node, w.child, 8, true);
-            p.top = measureText(env.font, "X").cy + 4;
+            const p = single(env, parent, node, w.child, 12, true);
+            p.top = measureText(env.bold, "X").cy + 8;
             if (w.checkable) {
                 p.inner = part(p, p.view, buttonView(env, w.title, button_check, 0));
                 syncGroup(p, w);
@@ -932,8 +987,8 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
             return p;
         },
         .dock => |w| {
-            const p = single(env, parent, node, w.child, 6, true);
-            p.top = measureText(env.font, "X").cy + 4;
+            const p = single(env, parent, node, w.child, 10, true);
+            p.top = measureText(env.bold, "X").cy + 8;
             p.caption = w.title;
             return p;
         },
@@ -949,7 +1004,7 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
         .tab_widget => |w| {
             const p = panel(env, parent, node);
             p.layout = .vertical;
-            p.spacing = 6;
+            p.spacing = 12;
             _ = addChild(p, .{ .tab_bar = w.bar });
             addChild(p, .{ .stack = w.stack }).fill = true;
             return p;
@@ -959,7 +1014,10 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
             p.layout = .vertical;
             p.spacing = 2;
             for (w.pages, 0..) |child, i| {
-                addKid(p, .{ .handle = partButton(p, p.view, if (i < w.titles.len) w.titles[i] else "", @intCast(i)) });
+                const head = partButton(p, p.view, if (i < w.titles.len) w.titles[i] else "", @intCast(i));
+                send(void, head, "setBezelStyle:", .{@as(u64, bezel_recessed)});
+                send(void, head, "setFont:", .{env.bold});
+                addKid(p, .{ .handle = head });
                 _ = addChild(p, child);
             }
             showToolBox(p, w);
@@ -1037,7 +1095,11 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
         .menu_bar => |w| {
             const p = panel(env, parent, node);
             p.layout = .horizontal;
-            for (w.menus) |menu| _ = addChild(p, .{ .menu = menu });
+            for (w.menus) |menu| {
+                const title = addChild(p, .{ .menu = menu }).view;
+                send(void, title, "setBezelStyle:", .{@as(u64, bezel_recessed)});
+                send(void, title, "setShowsBorderOnlyWhileMouseInside:", .{true});
+            }
             return p;
         },
         .tool_bar => |w| {
@@ -1050,7 +1112,12 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
             showToolBar(p, w);
             return p;
         },
-        .status_bar => |w| return control(env, parent, node, labelView(env, w.currentText())),
+        .status_bar => |w| {
+            const p = control(env, parent, node, labelView(env, w.currentText()));
+            send(void, p.view, "setFont:", .{send(Id, o.class("NSFont"), "systemFontOfSize:", .{11.0})});
+            if (env.palette == null) send(void, p.view, "setTextColor:", .{quietColor()});
+            return p;
+        },
         .popup => |w| {
             const p = panel(env, parent, node);
             const popover = send(Id, send(Id, o.class("NSPopover"), "alloc", .{}), "init", .{}).?;
@@ -1059,7 +1126,7 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
             send(void, popover, "setDelegate:", .{env.target});
             const holder = newPeer(env, flippedView(env), null);
             holder.layout = .vertical;
-            holder.padding = 8;
+            holder.padding = 14;
             if (w.child) |child| _ = addChild(holder, child);
             const controller = o.make("NSViewController");
             send(void, controller, "setView:", .{holder.view});
@@ -1082,6 +1149,8 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
             const table = tableView(env, "NSTableView");
             // zigui selects cells and `willDisplay` shows them, but AppKit
             // only edits in a selected row. So rows are, without the look.
+            setTableStyle(table, table_full_width);
+            send(void, table, "setUsesAlternatingRowBackgroundColors:", .{true});
             const highlight_none = -1;
             if (o.responds(table, "setSelectionHighlightStyle:")) send(void, table, "setSelectionHighlightStyle:", .{highlight_none});
             return scrolling(env, parent, node, table, 240, 120);
@@ -1090,6 +1159,7 @@ fn build(env: *Env, parent: Obj, node: Widget) *Peer {
         .tree => {
             const view = tableView(env, "NSOutlineView");
             send(void, view, "setHeaderView:", .{null});
+            setTableStyle(view, table_inset);
             const column = addColumn(view, 0, "", 210);
             send(void, view, "setOutlineTableColumn:", .{column});
             const p = scrolling(env, parent, node, view, 220, 140);
@@ -1134,6 +1204,41 @@ fn choice(env: *Env, parent: Obj, node: Widget, items: []const [:0]const u8, sel
     if (selected < items.len) send(void, p.view, "selectItemAtIndex:", .{@as(i64, @intCast(selected))});
     p.natural = .{ .cx = width, .cy = 26 };
     return p;
+}
+
+/// The system's color for text of less weight.
+fn quietColor() Id {
+    const newer = o.responds(o.class("NSColor"), "secondaryLabelColor");
+    return send(Id, o.class("NSColor"), if (newer) "secondaryLabelColor" else "disabledControlTextColor", .{});
+}
+
+/// A bold title over a quieter description.
+fn linkTitle(env: *Env, title: []const u8, description: []const u8) Obj {
+    const made = send(Id, send(Id, o.class("NSMutableAttributedString"), "alloc", .{}), "init", .{}).?;
+    _ = send(Id, made, "autorelease", .{});
+    const strong = attributes(env.bold, send(Id, o.class("NSColor"), "controlTextColor", .{}));
+    for ([_][]const u8{ title, "\n", description }, [_]Id{ strong, strong, attributes(env.font, quietColor()) }) |text, look| {
+        if (description.len == 0 and text.ptr != title.ptr) break;
+        const piece = send(Id, send(Id, o.class("NSAttributedString"), "alloc", .{}), "initWithString:attributes:", .{ o.string(text), look });
+        defer o.release(piece);
+        send(void, made, "appendAttributedString:", .{piece});
+    }
+    return made;
+}
+
+/// Puts a picture ahead of the title a button cell has, and keeps its look.
+fn iconTitle(cell: Obj, image: Obj) void {
+    const attachment = o.make("NSTextAttachment");
+    // New in macOS 10.11.
+    if (!o.responds(attachment, "setBounds:")) return;
+    send(void, attachment, "setImage:", .{image});
+    const below_baseline = -3;
+    send(void, attachment, "setBounds:", .{o.Rect{ .y = below_baseline, .w = 16, .h = 16 }});
+    const title = send(Id, send(Id, cell, "attributedTitle", .{}), "mutableCopy", .{}) orelse return;
+    defer o.release(title);
+    send(void, title, "replaceCharactersInRange:withString:", .{ o.Range{ .at = 0, .len = 0 }, o.string(" ") });
+    send(void, title, "insertAttributedString:atIndex:", .{ send(Id, o.class("NSAttributedString"), "attributedStringWithAttachment:", .{attachment}), @as(u64, 0) });
+    send(void, cell, "setAttributedTitle:", .{title});
 }
 
 fn checkCell(button_type: u64) Obj {
@@ -1226,7 +1331,7 @@ pub fn layoutRoot(root: Obj) void {
 }
 
 /// Padding between the window edge and its content.
-pub const window_margin = 12;
+pub const window_margin = 16;
 
 fn arrangeScroll(p: *Peer) void {
     const w = p.node.?.scroll_area;
@@ -1554,7 +1659,10 @@ fn showPage(p: *Peer, current: usize) void {
 }
 
 fn showToolBox(p: *Peer, w: *extra.ToolBox) void {
-    for (w.pages, 0..) |child, i| if (widget.nativeOf(child)) |view| show(view, i == w.current);
+    for (w.pages, 0..) |child, i| {
+        if (widget.nativeOf(child)) |view| show(view, i == w.current);
+        addSymbol(p.kids.items[2 * i].handle, if (i == w.current) "chevron.down" else "chevron.right");
+    }
     relayout(p.view);
 }
 
@@ -1606,10 +1714,10 @@ fn showMdi(p: *Peer, w: *extra.MdiArea) void {
         if (i >= p.kids.items.len) {
             const frame = panel(p.env, p.view, null);
             frame.layout = .vertical;
-            frame.padding = 6;
+            frame.padding = 10;
             frame.border = true;
             frame.caption = sub.title;
-            frame.top = measureText(p.env.font, "X").cy + 6;
+            frame.top = measureText(p.env.bold, "X").cy + 8;
             _ = addChild(frame, sub.child);
             addKid(p, .{ .handle = frame.view });
         }
@@ -1766,7 +1874,7 @@ fn showColumns(p: *Peer, w: *extra.ColumnView) void {
     while (nodes.len > 0) : (level += 1) {
         const table = plainTable(p.env, 110);
         const scroll = o.make("NSScrollView");
-        send(void, scroll, "setBorderType:", .{@as(u64, 1)});
+        roundOff(scroll);
         send(void, scroll, "setHasVerticalScroller:", .{true});
         send(void, scroll, "setDocumentView:", .{table});
         // Known before the table first asks for its rows.
@@ -2190,6 +2298,8 @@ pub fn willDisplay(env: *Env, table: Obj, cell: Obj, column: Id, row: usize) voi
     switch (p.node orelse return) {
         .list => |w| if (hasChecks(w)) {
             send(void, cell, "setTitle:", .{o.string(w.model.rowText(row))});
+            // The image of a check box is its box, so the icon goes in the title.
+            if (loadIcon(w.model.iconPath(row))) |image| iconTitle(cell, image);
         } else if (o.isKind(cell, "NSBrowserCell")) {
             // Not a branch: no arrow at the end.
             send(void, cell, "setLeaf:", .{true});
@@ -2201,7 +2311,7 @@ pub fn willDisplay(env: *Env, table: Obj, cell: Obj, column: Id, row: usize) voi
             const index = columnIndex(column);
             const chosen = index >= heads(w) and w.isSelected(at, index - heads(w));
             send(void, cell, "setDrawsBackground:", .{chosen});
-            if (chosen) send(void, cell, "setBackgroundColor:", .{nsColor(canvases.blend(env.accentColor(), 0xFFFFFF, 35))});
+            if (chosen) send(void, cell, "setBackgroundColor:", .{nsColor(canvases.blend(env.accentColor(), systemColor("controlBackgroundColor"), 35))});
         },
         else => {},
     }

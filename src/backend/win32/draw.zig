@@ -16,6 +16,10 @@ pub const Painter = struct {
     dc: c.Hdc,
     env: *Env,
 
+    pub fn clear(g: Painter, rect: c.Rect) void {
+        g.fill(rect, g.env.windowColor());
+    }
+
     pub fn fill(g: Painter, rect: c.Rect, color: u32) void {
         const brush = c.CreateSolidBrush(color) orelse return;
         defer _ = c.DeleteObject(brush);
@@ -42,6 +46,26 @@ pub const Painter = struct {
         stroke(g.dc, ctx);
         if (old_pen) |old| _ = c.SelectObject(g.dc, old);
         if (old_brush) |old| _ = c.SelectObject(g.dc, old);
+    }
+
+    const Round = struct { rect: c.Rect, radius: i32 };
+
+    fn drawRound(dc: c.Hdc, s: Round) void {
+        _ = c.RoundRect(dc, s.rect.left, s.rect.top, s.rect.right, s.rect.bottom, 2 * s.radius, 2 * s.radius);
+    }
+
+    pub fn fillRound(g: Painter, rect: c.Rect, radius: i32, color: u32) void {
+        if (rect.right <= rect.left or rect.bottom <= rect.top) return;
+        g.with(1, color, color, Round{ .rect = rect, .radius = radius }, drawRound);
+    }
+
+    pub fn frameRound(g: Painter, rect: c.Rect, radius: i32, color: u32) void {
+        g.with(1, color, null, Round{ .rect = rect, .radius = radius }, drawRound);
+    }
+
+    /// The white handle of a slider. GDI has no shadows, so it gets a rim.
+    pub fn knob(g: Painter, x: i32, y: i32, radius: i32) void {
+        g.with(1, g.ink(30), 0xFFFFFF, c.Rect{ .left = x - radius, .top = y - radius, .right = x + radius + 1, .bottom = y + radius + 1 }, drawEllipse);
     }
 
     pub fn dot(g: Painter, x: i32, y: i32, radius: i32, color: u32) void {
@@ -130,8 +154,8 @@ pub fn panel(p: *Peer, dc: c.Hdc) void {
     g.fill(rect, env.windowColor());
     if (p.border) {
         var edge = rect;
-        edge.top += @divTrunc(p.top, 2);
-        g.frame(edge, g.ink(25));
+        edge.top += p.top;
+        g.frameRound(edge, env.px(8), g.ink(15));
     }
     const caption: []const u8 = if (p.node) |node| switch (node) {
         .group_box => |w| if (w.checkable) "" else w.title,
@@ -139,10 +163,7 @@ pub fn panel(p: *Peer, dc: c.Hdc) void {
         else => "",
     } else "";
     if (caption.len > 0) {
-        const size = widgets.measureText(env, env.font, caption, 0);
-        const at: c.Rect = .{ .left = env.px(8), .right = env.px(12) + size.cx, .bottom = p.top };
-        g.fill(at, env.windowColor());
-        g.text(.normal, env.textColor(), caption, .{ .left = env.px(10), .right = at.right, .bottom = p.top }, .left);
+        g.text(.bold, g.ink(85), caption, .{ .left = env.px(8), .right = rect.right, .bottom = p.top }, .left);
     }
     const node = p.node orelse return;
     if (p.layout == .split) {
@@ -157,7 +178,7 @@ pub fn panel(p: *Peer, dc: c.Hdc) void {
             .{ .left = first[0].x + middle, .right = first[0].x + middle + 1, .bottom = rect.bottom }
         else
             .{ .top = first[0].y + middle, .bottom = first[0].y + middle + 1, .right = rect.right };
-        g.fill(bar, g.ink(30));
+        g.fill(bar, g.ink(14));
     }
     focusFrame(p, g);
 }
@@ -173,7 +194,7 @@ fn focusFrame(p: *Peer, g: Painter) void {
         const by = 2;
         for (0..2) |i| {
             const grow = by - @as(i32, @intCast(i));
-            g.frame(.{ .left = rect.left - grow, .top = rect.top - grow, .right = rect.right + grow, .bottom = rect.bottom + grow }, g.env.accentColor());
+            g.frameRound(.{ .left = rect.left - grow, .top = rect.top - grow, .right = rect.right + grow, .bottom = rect.bottom + grow }, g.env.px(4), g.env.accentColor());
         }
     }
 }
